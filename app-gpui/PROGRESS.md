@@ -105,6 +105,24 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## i18n and UI system (current)
+
+- i18n is key-based (English phrases are keys). `locales/en.json` and
+  `locales/ja.json` are embedded; additional languages are loaded from
+  `<config>/com.flowingspdg.vmix-utility/locales/<code>.json` at startup, so a
+  new language needs only a JSON file. Unknown keys fall back to English.
+- The Settings language selector is generated from the available packs.
+- Shell: full Lucide icon set (`AllAssets`), grouped sidebar, top status bar,
+  page headers, primary/outline/ghost/danger buttons, consistent cards.
+- Reworked pages: Connections (card list + add modal), Input Manager (table,
+  search, badges, icon actions), Video Seeker (large timeline, transport,
+  marks/frame panel), Blank Generator, Logs (filters, level colors, copy),
+  About (hero, links, license, donation modal).
+- Shortcut Generator now uses the shared page header and a carded function
+  list.
+- Remaining: Settings tabbed sections, List/Multiview restyle, complete
+  secondary-window i18n, keyboard shortcuts.
+
 ## Updates and packaging (round 13)
 
 - `core/src/updater.rs`: GitHub Releases latest lookup, tag/version comparison

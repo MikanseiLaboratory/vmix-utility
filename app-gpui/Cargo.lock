@@ -7681,12 +7681,14 @@ dependencies = [
 name = "vmix-utility-gpui"
 version = "3.0.0"
 dependencies = [
+ "dirs 6.0.0",
  "env_logger",
  "gpui-kit",
  "open",
  "serde",
  "serde_json",
  "single-instance",
+ "sys-locale",
  "tokio",
  "urlencoding",
  "vmix-utility-core",
