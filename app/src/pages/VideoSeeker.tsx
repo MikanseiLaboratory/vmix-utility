@@ -945,12 +945,15 @@ const VideoSeeker = () => {
       if (!video || markingRef.current) {
         return;
       }
+      const state = swipeStateRef.current;
+      // Accumulate the whole drag. Without this, only the latest pointer
+      // delta reached the frame and the readout jumped around the base.
+      state.px = px;
       setSwipePx(px);
       // Swipe right scrubs forward. The drag is purely local: vMix is not
       // touched until the pointer is released, so polls cannot make the
       // readout jump back and forth.
       const frames = Math.round(px / PIXELS_PER_FRAME);
-      const state = swipeStateRef.current;
       if (frames === state.frames) {
         return;
       }
