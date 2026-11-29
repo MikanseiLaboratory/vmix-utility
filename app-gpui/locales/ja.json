@@ -289,5 +289,6 @@
   "{host}:{port} · {count} items": "{host}:{port} · {count} 項目",
   "{host}:{port} · {count} VideoLists": "{host}:{port} · {count} リスト",
   "Parameters: {list}": "パラメーター: {list}",
-  "Replace each input key": "各入力の Input を差し替えて生成"
+  "Replace each input key": "各入力の Input を差し替えて生成",
+  "This page is not implemented yet.": "この画面はまだ実装されていません。"
 }

@@ -1550,7 +1550,10 @@ impl Shell {
             .unwrap_or(0);
         let max = MAX_TOTAL_INPUTS.saturating_sub(self.inputs.len());
         if count < 1 || count > max {
-            self.error = Some(format!("Blank の作成数は 1〜{max} の範囲で指定してください。"));
+            self.error = Some(self.tr_args(
+                "Blank count must be between 1 and {max}.",
+                &[("max", max.to_string())],
+            ));
             return;
         }
         self.blank_confirm = true;
@@ -1560,7 +1563,7 @@ impl Shell {
 
     fn confirm_blanks(&mut self, cx: &mut Context<Self>) {
         let Some(host) = self.selected_host.clone() else {
-            self.error = Some("接続を選択してください。".to_string());
+            self.error = Some(self.tr("Select a connection."));
             return;
         };
         let count = self
@@ -1572,6 +1575,10 @@ impl Shell {
             .unwrap_or(0);
         let port = self.selected_port();
         let transparent = self.blank_transparent;
+        let success_message = self.tr_args(
+            "{count} Blank inputs created",
+            &[("count", count.to_string())],
+        );
         self.blank_confirm = false;
         self.blank_generating = true;
         let core = Arc::clone(&self.core);
@@ -1602,9 +1609,7 @@ impl Shell {
                     let _ = tx.send(AppEvent::Error(error));
                 }
             }
-            let _ = tx.send(AppEvent::Toast(format!(
-                "{count} 個の Blank を作成しました"
-            )));
+            let _ = tx.send(AppEvent::Toast(success_message.clone()));
         });
     }
 
@@ -5438,7 +5443,7 @@ impl Shell {
                     .border_1()
                     .border_color(p.border)
                     .text_color(p.muted_fg)
-                    .child("v3 実装中: この画面は次のラウンドで移植します。"),
+                    .child(self.tr("This page is not implemented yet.")),
             )
     }
 }
