@@ -6,3 +6,6 @@ publish = false
 
 [dependencies]
 gpui-kit = "0.11.0"
+vmix-utility-core = { path = "core" }
+[workspace]
+members = ["core"]
