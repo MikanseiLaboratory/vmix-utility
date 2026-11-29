@@ -42,6 +42,7 @@
 | Input Manager | 🚧 Live table, rename/delete; search/copy/sort pending |
 | Logs | 🚧 Basic in-memory view with config/connect logs |
 | List Manager | 🚧 VideoLists/items/SelectIndex; popout and host selector pending |
+| Video Seeker | 🚧 Transport/seek/Mark In/Out/frame marks; slider and keyboard pending |
 | Other pages | ⬜ Placeholder |
 | Tray / HTTP server / updater / packaging | ⬜ Not started |
 

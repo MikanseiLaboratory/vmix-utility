@@ -57,14 +57,30 @@
   VideoList inputs, so the empty state was verified.
 - Logs shows the config load and scan start/finish entries.
 
+## Done (round 4)
+
+- Video Seeker: runtime polling, video selection, Play/Pause/Restart,
+  ±1 s / ±5 s seek, seek-to-frame, Mark In/Out at the playhead, Reset Marks,
+  and frame-specified Mark In/Out.
+- Core: frame/millisecond conversion with tests, seek/transport/mark methods,
+  actual-frame read-back after vMix's keyframe snap.
+- Verified on vMix 30 input 34 (`機銃.mp4`, 23.744 s):
+  - -5 s: 13.947 s → 8.942 s; +5 s: 8.942 s → 12.946 s (keyframe snap).
+  - Mark Out at requested frame 418 applied at the reached keyframe
+    (12.946 s, frame 388), and the toast reported the actual frame.
+- Test side effect: the input's MarkOut became 12946; MarkIn was restored to
+  8008. The old MarkOut 13947 is not a keyframe and could not be restored via
+  `SetPosition` (it snaps to 12946). The UI now documents keyframe snapping.
+
 ## In progress
 
+- Video Seeker: slider, keyboard shortcuts, Play/Pause and playhead-mark
+  real-vMix verification.
 - Per-connection auto-refresh polling (settings persist but the UI still polls
   at a fixed 750 ms).
 - List Manager host selector and popout/secondary window; Input Manager
   search/copy/sort.
-- Video Seeker, Settings, Shortcut Generator, Blank Generator, Multiview,
-  About.
+- Settings, Shortcut Generator, Blank Generator, Multiview, About.
 - Tray, HTTP/WS server, updater, packaging.
 
 ## Next tasks

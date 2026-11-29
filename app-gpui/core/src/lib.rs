@@ -30,6 +30,7 @@ macro_rules! app_log {
 pub mod config;
 pub mod http_client;
 pub mod logging;
+pub mod mark_value;
 pub mod network_scanner;
 pub mod service;
 pub mod types;

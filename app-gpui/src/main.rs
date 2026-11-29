@@ -11,8 +11,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use vmix_utility_core::logging::{snapshot, LogLine};
+use vmix_utility_core::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_FRAME_RATE};
+use vmix_utility_core::service::MarkResult;
 use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
-use vmix_utility_core::types::{AutoRefreshConfig, VmixConnection, VmixInput, VmixVideoListInput};
+use vmix_utility_core::types::{
+    AutoRefreshConfig, VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState,
+    VmixVideoListInput,
+};
 use vmix_utility_core::Core;
 
 const NAV: [(&str, &str); 10] = [
@@ -31,6 +36,7 @@ const NAV: [(&str, &str); 10] = [
 const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
 const PAGE_LISTS: usize = 4;
+const PAGE_SEEKER: usize = 5;
 const PAGE_LOGS: usize = 7;
 
 const SIDEBAR: u32 = 0x171a21;
@@ -61,6 +67,9 @@ enum AppEvent {
         host: String,
         result: Result<Vec<VmixVideoListInput>, String>,
     },
+    Runtime(Result<VmixRuntimeState, String>),
+    Marked(Result<MarkResult, String>),
+    Toast(String),
     Error(String),
 }
 
@@ -90,6 +99,12 @@ struct Shell {
     scanning: bool,
     scan_performed: bool,
     scan_results: Vec<VmixScanResult>,
+    vmix_runtime: Option<VmixRuntimeState>,
+    selected_video_key: Option<String>,
+    seek_frame: Entity<InputState>,
+    mark_frame: Entity<InputState>,
+    marking: bool,
+    toast: Option<String>,
 }
 
 impl Shell {
@@ -118,6 +133,8 @@ impl Shell {
         let add_label = cx.new(|cx| InputState::new(window, cx).placeholder("Label (optional)"));
         let label_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New label"));
         let input_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New input name"));
+        let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
+        let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
 
         let mut rx = rx;
         cx.spawn(async move |this, cx| {
@@ -179,6 +196,12 @@ impl Shell {
             scanning: false,
             scan_performed: false,
             scan_results: Vec::new(),
+            vmix_runtime: None,
+            selected_video_key: None,
+            seek_frame,
+            mark_frame,
+            marking: false,
+            toast: None,
         }
     }
 
@@ -194,6 +217,11 @@ impl Shell {
                 if !selection_exists {
                     self.selected_host = self.statuses.first().map(|status| status.host.clone());
                     self.inputs.clear();
+                    self.vmix_runtime = None;
+                    self.selected_video_key = None;
+                }
+                if self.nav == PAGE_SEEKER {
+                    self.load_runtime();
                 }
             }
             AppEvent::Connected(result) => {
@@ -224,6 +252,8 @@ impl Shell {
                         if let Some(host) = self.selected_host.clone() {
                             self.statuses.retain(|status| status.host != host);
                             self.inputs.clear();
+                            self.vmix_runtime = None;
+                            self.selected_video_key = None;
                         }
                         self.error = None;
                     }
@@ -269,10 +299,42 @@ impl Shell {
                     }
                 }
             }
+            AppEvent::Runtime(result) => match result {
+                Ok(runtime) => {
+                    let valid = self
+                        .selected_video_key
+                        .as_ref()
+                        .map(|key| runtime.videos.iter().any(|video| &video.key == key))
+                        .unwrap_or(false);
+                    if !valid {
+                        self.selected_video_key = runtime.videos.first().map(|video| video.key.clone());
+                    }
+                    self.vmix_runtime = Some(runtime);
+                }
+                Err(error) => self.error = Some(error),
+            },
+            AppEvent::Marked(result) => {
+                self.marking = false;
+                match result {
+                    Ok(mark) => {
+                        let label = if mark.kind == "in" { "In" } else { "Out" };
+                        self.toast = Some(format!(
+                            "Mark {label}: frame {} ({} ms)",
+                            mark.actual_frame, mark.actual_ms
+                        ));
+                        self.load_runtime();
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+            }
+            AppEvent::Toast(message) => {
+                self.toast = Some(message);
+            }
             AppEvent::Error(error) => {
                 self.connecting = None;
                 self.scanning = false;
                 self.video_lists_loading = false;
+                self.marking = false;
                 self.error = Some(error);
             }
         }
@@ -500,6 +562,186 @@ impl Shell {
         });
     }
 
+    fn load_runtime(&self) {
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core.connections.runtime_state(&host, Some(port)).await;
+            let _ = tx.send(AppEvent::Runtime(result));
+        });
+    }
+
+    fn selected_video(&self) -> Option<&VideoTransportInfo> {
+        let key = self.selected_video_key.as_ref()?;
+        self.vmix_runtime
+            .as_ref()?
+            .videos
+            .iter()
+            .find(|video| &video.key == key)
+    }
+
+    fn seek_to_ms(&mut self, position_ms: i64) {
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let target = position_ms.max(0);
+        if let Some(runtime) = &mut self.vmix_runtime {
+            if let Some(video) = runtime.videos.iter_mut().find(|video| video.key == key) {
+                video.position_ms = target;
+            }
+        }
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.seek(&host, Some(port), &key, target).await {
+                Ok(()) => {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    let runtime = core.connections.runtime_state(&host, Some(port)).await;
+                    let _ = tx.send(AppEvent::Runtime(runtime));
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
+    }
+
+    fn seek_relative(&mut self, delta_ms: i64) {
+        let Some(video) = self.selected_video() else {
+            return;
+        };
+        let target = (video.position_ms + delta_ms).clamp(0, video.duration_ms.max(0));
+        self.seek_to_ms(target);
+    }
+
+    fn seek_to_frame(&mut self, cx: &mut Context<Self>) {
+        let text = self.seek_frame.read(cx).value().trim().to_string();
+        let Ok(frame) = text.parse::<i64>() else {
+            return;
+        };
+        let Some(video) = self.selected_video() else {
+            return;
+        };
+        let target_frame = clamp_frame(frame, video.duration_ms, NOMINAL_FRAME_RATE);
+        self.seek_to_ms(frame_to_millis(target_frame, NOMINAL_FRAME_RATE));
+    }
+
+    fn transport(&mut self, function: &str) {
+        if self.marking {
+            return;
+        }
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let function = function.to_string();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.transport(&host, Some(port), &key, &function).await {
+                Ok(()) => {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    let runtime = core.connections.runtime_state(&host, Some(port)).await;
+                    let _ = tx.send(AppEvent::Runtime(runtime));
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
+    }
+
+    fn mark_at_playhead(&mut self, kind: &str) {
+        if self.marking {
+            return;
+        }
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let kind = kind.to_string();
+        self.marking = true;
+        self.toast = None;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core.mark_at_playhead(&host, Some(port), &key, &kind).await;
+            let _ = tx.send(AppEvent::Marked(result));
+        });
+    }
+
+    fn mark_at_frame(&mut self, kind: &str, cx: &mut Context<Self>) {
+        if self.marking {
+            return;
+        }
+        let text = self.mark_frame.read(cx).value().trim().to_string();
+        let Ok(frame) = text.parse::<i64>() else {
+            return;
+        };
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let kind = kind.to_string();
+        self.marking = true;
+        self.toast = None;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core
+                .mark_at_frame(&host, Some(port), &key, frame, &kind, NOMINAL_FRAME_RATE)
+                .await;
+            let _ = tx.send(AppEvent::Marked(result));
+        });
+    }
+
+    fn reset_marks(&mut self) {
+        if self.marking {
+            return;
+        }
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        self.marking = true;
+        self.toast = None;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.reset_marks(&host, Some(port), &key).await {
+                Ok(()) => {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    let runtime = core.connections.runtime_state(&host, Some(port)).await;
+                    let _ = tx.send(AppEvent::Runtime(runtime));
+                    let _ = tx.send(AppEvent::Toast("Marks reset".to_string()));
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
+    }
+
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
         if index == PAGE_INPUTS {
@@ -507,6 +749,9 @@ impl Shell {
         }
         if index == PAGE_LISTS {
             self.load_video_lists();
+        }
+        if index == PAGE_SEEKER {
+            self.load_runtime();
         }
     }
 
@@ -1274,6 +1519,402 @@ impl Shell {
             }))
     }
 
+    fn render_seeker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let video = self.selected_video().cloned();
+        let videos = self
+            .vmix_runtime
+            .as_ref()
+            .map(|runtime| runtime.videos.clone())
+            .unwrap_or_default();
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child("Video Seeker"),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_full()
+                            .bg(rgb(0x1f2937))
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child(format!("{} videos", videos.len())),
+                    )
+                    .child(
+                        div()
+                            .id("refresh-runtime")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(0x1f2937))
+                            .text_color(rgb(0xe6e8ee))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.load_runtime();
+                                cx.notify();
+                            }))
+                            .child("Refresh"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child("再生可能な入力のシーク、トランスポート、Mark In/Out を操作します。"),
+            )
+            .when_some(self.error.clone(), |this, error| {
+                this.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(0x3b1d1d))
+                        .text_color(rgb(0xfca5a5))
+                        .child(error),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(videos.iter().enumerate().map(|(index, item)| {
+                        let key = item.key.clone();
+                        let selected = self.selected_video_key.as_deref() == Some(item.key.as_str());
+                        div()
+                            .id(("video", index))
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                            .text_sm()
+                            .text_color(if selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.selected_video_key = Some(key.clone());
+                                this.toast = None;
+                                cx.notify();
+                            }))
+                            .child(format!(
+                                "{}  {}",
+                                item.number,
+                                item.short_title
+                            ))
+                    })),
+            )
+            .when(videos.is_empty(), |this| {
+                this.child(div().text_color(rgb(MUTED)).child("再生可能な入力がありません（duration > 0 の入力のみ表示）。"))
+            })
+            .when_some(video, |this, video| {
+                let position = video.position_ms;
+                let duration = video.duration_ms.max(1);
+                let frame = millis_to_frame(position, NOMINAL_FRAME_RATE);
+                let running = video.state == "Running";
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(rgb(CARD))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .text_lg()
+                                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                .child(video.title.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .text_color(rgb(MUTED))
+                                                .child(format!(
+                                                    "{} / {}   frame {}   {}",
+                                                    format_ms(position),
+                                                    format_ms(duration),
+                                                    frame,
+                                                    video.state
+                                                )),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_full()
+                                        .bg(if running { rgb(0x123524) } else { rgb(0x1f2937) })
+                                        .text_sm()
+                                        .text_color(if running { rgb(0x6ee7b7) } else { rgb(MUTED) })
+                                        .child(if running { "Playing" } else { "Paused" }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .id("seek-back-5")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.seek_relative(-5000);
+                                            cx.notify();
+                                        }))
+                                        .child("-5s"),
+                                )
+                                .child(
+                                    div()
+                                        .id("seek-back-1")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.seek_relative(-1000);
+                                            cx.notify();
+                                        }))
+                                        .child("-1s"),
+                                )
+                                .child(
+                                    div()
+                                        .id("toggle-play")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(ACCENT))
+                                        .text_color(rgb(0xffffff))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if running {
+                                                this.transport("Pause");
+                                            } else {
+                                                this.transport("Play");
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child(if running { "Pause" } else { "Play" }),
+                                )
+                                .child(
+                                    div()
+                                        .id("restart")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.transport("Restart");
+                                            cx.notify();
+                                        }))
+                                        .child("Restart"),
+                                )
+                                .child(
+                                    div()
+                                        .id("seek-forward-1")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.seek_relative(1000);
+                                            cx.notify();
+                                        }))
+                                        .child("+1s"),
+                                )
+                                .child(
+                                    div()
+                                        .id("seek-forward-5")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.seek_relative(5000);
+                                            cx.notify();
+                                        }))
+                                        .child("+5s"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().w(px(110.)).child(Input::new(&self.seek_frame)))
+                                .child(
+                                    div()
+                                        .id("seek-frame")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.seek_to_frame(cx);
+                                            cx.notify();
+                                        }))
+                                        .child("Seek to frame"),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(rgb(MUTED))
+                                        .child(format!("playhead frame {frame}")),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .id("mark-in")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0x6ee7b7))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.mark_at_playhead("in");
+                                            cx.notify();
+                                        }))
+                                        .child("Mark In"),
+                                )
+                                .child(
+                                    div()
+                                        .id("mark-out")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xfca5a5))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.mark_at_playhead("out");
+                                            cx.notify();
+                                        }))
+                                        .child("Mark Out"),
+                                )
+                                .child(
+                                    div()
+                                        .id("mark-reset")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x3b1d1d))
+                                        .text_color(rgb(0xfca5a5))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.reset_marks();
+                                            cx.notify();
+                                        }))
+                                        .child("Reset Marks"),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(rgb(MUTED))
+                                        .child(if self.marking { "marking…" } else { "" }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().w(px(110.)).child(Input::new(&self.mark_frame)))
+                                .child(
+                                    div()
+                                        .id("mark-in-frame")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0x6ee7b7))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.mark_at_frame("in", cx);
+                                            cx.notify();
+                                        }))
+                                        .child("Mark In at frame"),
+                                )
+                                .child(
+                                    div()
+                                        .id("mark-out-frame")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xfca5a5))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.mark_at_frame("out", cx);
+                                            cx.notify();
+                                        }))
+                                        .child("Mark Out at frame"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(rgb(MUTED))
+                                .child("vMix はシーク時にキーフレームへスナップします。Mark は実際に到達したフレームに適用されます。"),
+                        )
+                        .when_some(self.toast.clone(), |this, toast| {
+                            this.child(
+                                div()
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(0x123524))
+                                    .text_color(rgb(0x6ee7b7))
+                                    .child(toast),
+                            )
+                        }),
+                )
+            })
+    }
+
     fn render_logs(&self) -> impl IntoElement {
         let lines = snapshot(None, Some(400));
         div()
@@ -1324,6 +1965,12 @@ impl Shell {
                     .child("v3 実装中: この画面は次のラウンドで移植します。"),
             )
     }
+}
+
+fn format_ms(millis: i64) -> String {
+    let millis = millis.max(0);
+    let seconds = millis / 1000;
+    format!("{:02}:{:02}.{:03}", seconds / 60, seconds % 60, millis % 1000)
 }
 
 fn render_log_line(line: &LogLine) -> impl IntoElement {
@@ -1408,11 +2055,15 @@ impl Render for Shell {
                             .when(self.nav == PAGE_LISTS, |this| {
                                 this.child(self.render_lists(cx))
                             })
+                            .when(self.nav == PAGE_SEEKER, |this| {
+                                this.child(self.render_seeker(cx))
+                            })
                             .when(self.nav == PAGE_LOGS, |this| this.child(self.render_logs()))
                             .when(
                                 self.nav != PAGE_CONNECTIONS
                                     && self.nav != PAGE_INPUTS
                                     && self.nav != PAGE_LISTS
+                                    && self.nav != PAGE_SEEKER
                                     && self.nav != PAGE_LOGS,
                                 |this| this.child(self.render_placeholder()),
                             ),

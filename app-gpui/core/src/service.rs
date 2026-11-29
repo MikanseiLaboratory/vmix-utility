@@ -4,10 +4,12 @@
 //! saved connection list in sync after connect/disconnect, matching v2.
 
 use crate::config::ConfigStore;
+use crate::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_FRAME_RATE};
 use crate::types::{AppSettings, AutoRefreshConfig, VmixConnection};
 use crate::vmix::ConnectionManager;
 use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::time::{sleep, Duration};
 
 pub struct Core {
     pub config: Arc<ConfigStore>,
@@ -89,6 +91,127 @@ impl Core {
             .await
     }
 
+    async fn send_input_function(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        function: &str,
+    ) -> Result<(), String> {
+        let mut params = HashMap::new();
+        params.insert("Input".to_string(), key.to_string());
+        self.connections
+            .send_function(host, port, function, &params)
+            .await
+    }
+
+    pub async fn transport(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        function: &str,
+    ) -> Result<(), String> {
+        self.send_input_function(host, port, key, function).await
+    }
+
+    pub async fn seek(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        position_ms: i64,
+    ) -> Result<(), String> {
+        let mut params = HashMap::new();
+        params.insert("Input".to_string(), key.to_string());
+        params.insert("Value".to_string(), position_ms.max(0).to_string());
+        self.connections
+            .send_function(host, port, "SetPosition", &params)
+            .await
+    }
+
+    async fn read_video(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+    ) -> Result<crate::types::VideoTransportInfo, String> {
+        let state = self.connections.runtime_state(host, port).await?;
+        state
+            .videos
+            .into_iter()
+            .find(|video| video.key == key)
+            .ok_or_else(|| format!("Input {key} is not seekable."))
+    }
+
+    pub async fn mark_at_playhead(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        kind: &str,
+    ) -> Result<MarkResult, String> {
+        let before = self.read_video(host, port, key).await?;
+        let function = if kind == "in" { "MarkIn" } else { "MarkOut" };
+        self.send_input_function(host, port, key, function).await?;
+        Ok(MarkResult {
+            key: key.to_string(),
+            kind: kind.to_string(),
+            target_ms: before.position_ms,
+            actual_ms: before.position_ms,
+            actual_frame: millis_to_frame(before.position_ms, NOMINAL_FRAME_RATE),
+        })
+    }
+
+    pub async fn mark_at_frame(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        frame: i64,
+        kind: &str,
+        frame_rate: f64,
+    ) -> Result<MarkResult, String> {
+        let rate = if frame_rate > 0.0 { frame_rate } else { NOMINAL_FRAME_RATE };
+        let video = self.read_video(host, port, key).await?;
+        let target_frame = clamp_frame(frame, video.duration_ms, rate);
+        let target_ms = frame_to_millis(target_frame, rate);
+
+        // Reset the mark being replaced so it does not clamp the seek, then
+        // pause and seek. vMix snaps to the previous keyframe; read back the
+        // position it actually reached before applying the mark.
+        let reset_function = if kind == "in" { "MarkResetIn" } else { "MarkResetOut" };
+        self.transport(host, port, key, "Pause").await?;
+        self.send_input_function(host, port, key, reset_function).await?;
+        self.seek(host, port, key, target_ms).await?;
+        sleep(Duration::from_millis(180)).await;
+
+        let actual_ms = self
+            .read_video(host, port, key)
+            .await
+            .map(|video| video.position_ms)
+            .unwrap_or(target_ms);
+        let mark_function = if kind == "in" { "MarkIn" } else { "MarkOut" };
+        self.send_input_function(host, port, key, mark_function).await?;
+
+        Ok(MarkResult {
+            key: key.to_string(),
+            kind: kind.to_string(),
+            target_ms,
+            actual_ms,
+            actual_frame: millis_to_frame(actual_ms, rate),
+        })
+    }
+
+    pub async fn reset_marks(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+    ) -> Result<(), String> {
+        self.send_input_function(host, port, key, "MarkReset").await
+    }
+
     pub fn settings(&self) -> AppSettings {
         self.config.settings()
     }
@@ -97,4 +220,13 @@ impl Core {
         self.config.set_settings(settings);
         self.config.save().map(|_| ())
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct MarkResult {
+    pub key: String,
+    pub kind: String,
+    pub target_ms: i64,
+    pub actual_ms: i64,
+    pub actual_frame: i64,
 }
