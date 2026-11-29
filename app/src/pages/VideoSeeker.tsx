@@ -57,10 +57,14 @@ const EXACT_SEEK_STATE_HOLD_MS = 4500;
 // keyframe it started from, a short playback burst closes the gap; this only
 // runs when the single jump could not move the playhead.
 const RELEASE_SEEK_TOLERANCE_MS = 20;
-const RELEASE_SEEK_BUDGET_MS = 1200;
+const RELEASE_SEEK_BUDGET_MS = 1800;
 const RELEASE_SEEK_MAX_ATTEMPTS = 2;
-const RELEASE_SEEK_MAX_FAST_HOLD_MS = 400;
+const RELEASE_SEEK_MAX_FAST_HOLD_MS = 600;
+const RELEASE_SEEK_MAX_MEDIUM_HOLD_MS = 800;
 const RELEASE_SEEK_MAX_SLOW_HOLD_MS = 700;
+// Gaps up to this long use normal playback; a timed 4x burst is too jittery
+// to land reliably when only a fraction of a second is left.
+const RELEASE_SEEK_MEDIUM_GAP_MS = 1000;
 // Fixed width keeps the transport buttons from shifting when labels change.
 const PLAY_BUTTON_MIN_WIDTH = 112;
 // vMix does not expose each input's frame rate over HTTP. Steps are sent as
@@ -731,11 +735,19 @@ const VideoSeeker = () => {
           }
 
           const frames = gap / frameMs;
-          const slow = frames <= 4;
-          const rate = slow ? 0.25 : 4;
-          const aim = gap * (slow ? 0.85 : 0.8);
-          const maxHold = slow ? RELEASE_SEEK_MAX_SLOW_HOLD_MS : RELEASE_SEEK_MAX_FAST_HOLD_MS;
-          const holdMs = Math.round(Math.min(maxHold, Math.max(50, aim / rate)));
+          let rate = 4;
+          let aimRatio = 0.8;
+          let maxHold = RELEASE_SEEK_MAX_FAST_HOLD_MS;
+          if (frames <= 4) {
+            rate = 0.25;
+            aimRatio = 0.85;
+            maxHold = RELEASE_SEEK_MAX_SLOW_HOLD_MS;
+          } else if (gap <= RELEASE_SEEK_MEDIUM_GAP_MS) {
+            rate = 1;
+            aimRatio = 0.8;
+            maxHold = RELEASE_SEEK_MAX_MEDIUM_HOLD_MS;
+          }
+          const holdMs = Math.round(Math.min(maxHold, Math.max(50, (gap * aimRatio) / rate)));
           if (holdMs * rate > gap) {
             break;
           }
