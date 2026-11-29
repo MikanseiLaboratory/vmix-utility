@@ -105,6 +105,16 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Live secondary windows (round 19)
+
+- List Manager / VideoList windows now start a Tokio task that fetches
+  `video_lists` every 2 seconds and a GPUI task that applies the snapshot.
+- Verified live: selecting item 4 through vMix `SelectIndex` updated the open
+  VideoList window (selected badge and title) within the poll interval.
+- Window headers localized (`host:port · n items`).
+- Remaining: window reuse/focus, platform tray/packaging, signed updater,
+  seeker keyboard, final QA.
+
 ## Parity audit and draft PR (round 18)
 
 - Shortcut Generator now sends the composed function/parameters through the

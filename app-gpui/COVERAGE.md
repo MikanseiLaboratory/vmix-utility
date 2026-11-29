@@ -16,7 +16,7 @@ links and full license text.
 | Area | v2 items | Implemented | Remaining |
 | --- | ---: | ---: | --- |
 | Navigation pages | 10 | 10 | — |
-| Secondary windows | 2 | 2 | live refresh/reuse |
+| Secondary windows | 2 | 2 | window reuse |
 | Tauri commands | 33 | 32 functional, 1 diagnostic N/A | signed install |
 | Tauri plugins | 5 | 4 replaced, 1 dropped | updater signature/feed |
 | Tray / close-to-tray | 2 | Windows | macOS/Linux |
@@ -39,8 +39,8 @@ links and full license text.
 | 8 | Logs | Level/search filters, colored rows, copy, native export dialog | 完了 |
 | 9 | Settings | General/Server/Logging/Updates tabs, Switches, Save, i18n locale packs | 完了 |
 | 10 | About / Developer | App info, repository/support links, special thanks, license summary + full text, donation | 完了 |
-| 11 | List Manager window | GPUI secondary window, all lists/items, item select | 完了（snapshot） |
-| 12 | VideoList window | GPUI secondary window per list, select/disabled/selected | 完了（snapshot） |
+| 11 | List Manager window | GPUI secondary window, all lists/items, item select, live 2s refresh | 完了 |
+| 12 | VideoList window | GPUI secondary window per list, select/disabled/selected, live 2s refresh | 完了 |
 | 13 | Donation dialog | First-run / 30-day prompt, dismiss/permanent dismissal, manual Support button | 完了 |
 
 ## 2. Tauri commands (33)
@@ -95,8 +95,8 @@ actions.
 | Auto-update | GitHub check + asset download/open | 一部（署名/feed） |
 | Tray menu | Native Win32 `Shell_NotifyIcon` (Show/Quit) | Windows 完了 |
 | Close to tray | Win32 hide + tray/second-instance restore | Windows 完了 |
-| VideoList popout | GPUI secondary window | 完了（snapshot） |
-| List Manager popout | GPUI secondary window | 完了（snapshot） |
+| VideoList popout | GPUI secondary window with live 2s refresh | 完了 |
+| List Manager popout | GPUI secondary window with live 2s refresh | 完了 |
 
 ## 4. i18n, theme and UX
 
@@ -135,7 +135,7 @@ actions.
 
 1. Signed updater feed and silent install.
 2. macOS/Linux tray + packaging.
-3. Live refresh and window reuse for secondary windows.
+3. Window reuse/focus for secondary windows (live refresh is implemented).
 4. Video Seeker keyboard shortcuts.
 5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
    exposes no Mica API).

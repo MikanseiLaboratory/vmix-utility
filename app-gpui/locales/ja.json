@@ -308,5 +308,6 @@
   "No update available.": "利用可能な更新はありません。",
   "Send": "送信",
   "Command sent": "コマンドを送信しました",
-  "Send failed: {error}": "送信に失敗しました: {error}"
+  "Send failed: {error}": "送信に失敗しました: {error}",
+  "Live": "ライブ"
 }

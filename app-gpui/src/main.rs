@@ -153,6 +153,50 @@ impl ListWindow {
     }
 }
 
+impl ListWindow {
+    fn start_live_refresh(&mut self, cx: &mut Context<Self>) {
+        let core = Arc::clone(&self.core);
+        let runtime = Arc::clone(&self.runtime);
+        let host = self.host.clone();
+        let port = self.port;
+        let list_number = self.list.number;
+        let (update_tx, mut update_rx) =
+            tokio::sync::mpsc::unbounded_channel::<Vec<VmixVideoListInput>>();
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                match core
+                    .connections
+                    .video_lists(&host, Some(port))
+                    .await
+                {
+                    Ok(lists) => {
+                        if update_tx.send(lists).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => {}
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            while let Some(lists) = update_rx.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(list) = lists.into_iter().find(|list| list.number == list_number) {
+                        this.list = list;
+                        this.selected = this
+                            .list
+                            .selected_index
+                            .map(|value| value.max(0) as usize);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+}
+
 impl Render for ListWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
@@ -186,11 +230,13 @@ impl Render for ListWindow {
                         div()
                             .text_sm()
                             .text_color(p.muted_fg)
-                            .child(format!(
-                                "{}:{}  /  {} items",
-                                self.host,
-                                self.port,
-                                self.list.items.len()
+                            .child(self.i18n.tr_args(
+                                "{host}:{port} · {count} items",
+                                &[
+                                    ("host", self.host.clone()),
+                                    ("port", self.port.to_string()),
+                                    ("count", self.list.items.len().to_string()),
+                                ],
                             )),
                     ),
             )
@@ -346,6 +392,39 @@ impl ListsWindow {
     }
 }
 
+impl ListsWindow {
+    fn start_live_refresh(&mut self, cx: &mut Context<Self>) {
+        let core = Arc::clone(&self.core);
+        let runtime = Arc::clone(&self.runtime);
+        let host = self.host.clone();
+        let port = self.port;
+        let (update_tx, mut update_rx) =
+            tokio::sync::mpsc::unbounded_channel::<Vec<VmixVideoListInput>>();
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                match core.connections.video_lists(&host, Some(port)).await {
+                    Ok(lists) => {
+                        if update_tx.send(lists).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => {}
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            while let Some(lists) = update_rx.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    this.lists = lists;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+}
+
 impl Render for ListsWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
@@ -374,11 +453,13 @@ impl Render for ListsWindow {
                         div()
                             .text_sm()
                             .text_color(p.muted_fg)
-                            .child(format!(
-                                "{}:{}  /  {} VideoLists",
-                                self.host,
-                                self.port,
-                                self.lists.len()
+                            .child(self.i18n.tr_args(
+                                "{host}:{port} · {count} VideoLists",
+                                &[
+                                    ("host", self.host.clone()),
+                                    ("port", self.port.to_string()),
+                                    ("count", self.lists.len().to_string()),
+                                ],
                             )),
                     ),
             )
@@ -1063,15 +1144,19 @@ impl Shell {
             },
             cx,
             move |_window, cx| {
-                cx.new(|_| ListWindow {
-                    i18n: i18n.clone(),
-                    core,
-                    runtime,
-                    host,
-                    port,
-                    list,
-                    selected: None,
-                    message: None,
+                cx.new(|cx| {
+                    let mut window = ListWindow {
+                        i18n: i18n.clone(),
+                        core,
+                        runtime,
+                        host,
+                        port,
+                        list,
+                        selected: None,
+                        message: None,
+                    };
+                    window.start_live_refresh(cx);
+                    window
                 })
             },
         );
@@ -1101,14 +1186,18 @@ impl Shell {
             },
             cx,
             move |_window, cx| {
-                cx.new(|_| ListsWindow {
-                    i18n: i18n.clone(),
-                    core,
-                    runtime,
-                    host,
-                    port,
-                    lists,
-                    message: None,
+                cx.new(|cx| {
+                    let mut window = ListsWindow {
+                        i18n: i18n.clone(),
+                        core,
+                        runtime,
+                        host,
+                        port,
+                        lists,
+                        message: None,
+                    };
+                    window.start_live_refresh(cx);
+                    window
                 })
             },
         );
