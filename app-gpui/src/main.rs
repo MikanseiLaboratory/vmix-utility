@@ -20,17 +20,30 @@ use vmix_utility_core::types::{
 };
 use vmix_utility_core::Core;
 
-const NAV: [(&str, &str); 10] = [
-    ("Connections", "接続"),
-    ("Shortcut Generator", "Shortcut Generator"),
-    ("Blank Generator", "Blank作成"),
-    ("Input Manager", "Input管理"),
-    ("List Manager", "List管理"),
-    ("Video Seeker", "Video Seeker"),
-    ("Multiview", "Multiview"),
-    ("Logs", "ログ"),
-    ("Settings", "設定"),
-    ("About", "アプリについて"),
+const NAV_JA: [&str; 10] = [
+    "接続",
+    "Shortcut Generator",
+    "Blank作成",
+    "Input管理",
+    "List管理",
+    "Video Seeker",
+    "Multiview",
+    "ログ",
+    "設定",
+    "アプリについて",
+];
+
+const NAV_EN: [&str; 10] = [
+    "Connections",
+    "Shortcut Generator",
+    "Blank Generator",
+    "Input Manager",
+    "List Manager",
+    "Video Seeker",
+    "Multiview",
+    "Logs",
+    "Settings",
+    "About",
 ];
 
 const PAGE_CONNECTIONS: usize = 0;
@@ -978,6 +991,14 @@ impl Shell {
         });
     }
 
+    fn nav_label(&self, index: usize) -> &'static str {
+        if self.settings_locale == "en" {
+            NAV_EN[index]
+        } else {
+            NAV_JA[index]
+        }
+    }
+
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
         if index == PAGE_INPUTS {
@@ -1011,7 +1032,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("Connections"),
+                            .child(self.nav_label(PAGE_CONNECTIONS)),
                     )
                     .child(
                         div()
@@ -1418,7 +1439,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("Input Manager"),
+                            .child(self.nav_label(PAGE_INPUTS)),
                     )
                     .child(
                         div()
@@ -1628,7 +1649,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("List Manager"),
+                            .child(self.nav_label(PAGE_LISTS)),
                     )
                     .child(
                         div()
@@ -1782,7 +1803,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("Video Seeker"),
+                            .child(self.nav_label(PAGE_SEEKER)),
                     )
                     .child(
                         div()
@@ -2171,7 +2192,7 @@ impl Shell {
                 div()
                     .text_xl()
                     .font_weight(gpui_kit::FontWeight::BOLD)
-                    .child("Blank Generator"),
+                    .child(self.nav_label(PAGE_BLANK)),
             )
             .child(
                 div()
@@ -2387,7 +2408,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("Settings"),
+                            .child(self.nav_label(PAGE_SETTINGS)),
                     )
                     .child(
                         div()
@@ -2742,7 +2763,7 @@ impl Shell {
                 div()
                     .text_xl()
                     .font_weight(gpui_kit::FontWeight::BOLD)
-                    .child("About"),
+                    .child(self.nav_label(PAGE_ABOUT)),
             )
             .child(
                 div()
@@ -2868,7 +2889,7 @@ impl Shell {
                         div()
                             .text_xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("Multiview"),
+                            .child(self.nav_label(PAGE_MULTIVIEW)),
                     )
                     .child(
                         div()
@@ -3062,7 +3083,7 @@ impl Shell {
                 div()
                     .text_xl()
                     .font_weight(gpui_kit::FontWeight::BOLD)
-                    .child("Logs"),
+                    .child(self.nav_label(PAGE_LOGS)),
             )
             .child(
                 div()
@@ -3078,7 +3099,7 @@ impl Shell {
     }
 
     fn render_placeholder(&self) -> impl IntoElement {
-        let (title_en, title_ja) = NAV[self.nav];
+        let title = self.nav_label(self.nav);
         div()
             .flex()
             .flex_col()
@@ -3087,9 +3108,8 @@ impl Shell {
                 div()
                     .text_xl()
                     .font_weight(gpui_kit::FontWeight::BOLD)
-                    .child(title_en),
+                    .child(title),
             )
-            .child(div().text_sm().text_color(rgb(MUTED)).child(title_ja))
             .child(
                 div()
                     .mt_4()
@@ -3157,7 +3177,7 @@ impl Render for Shell {
                             )
                             .child(div().text_sm().text_color(rgb(MUTED)).child("v3 / GPUI"))
                             .child(div().h(px(12.)))
-                            .children(NAV.iter().enumerate().map(|(index, (en, ja))| {
+                            .children(NAV_EN.iter().enumerate().map(|(index, _)| {
                                 div()
                                     .id(index)
                                     .px_3()
@@ -3170,7 +3190,7 @@ impl Render for Shell {
                                         this.select_nav(index);
                                         cx.notify();
                                     }))
-                                    .child(format!("{en}  /  {ja}"))
+                                    .child(self.nav_label(index))
                             })),
                     )
                     .child(

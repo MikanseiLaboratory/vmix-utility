@@ -105,6 +105,15 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## UI language
+
+- Navigation and page headings are now locale-specific, with no bilingual
+  labels: Japanese uses `接続` / `Blank作成` / `Input管理` / `List管理` / `ログ` /
+  `設定` / `アプリについて`; English uses `Connections` / `Blank Generator` /
+  `Input Manager` / `List Manager` / `Logs` / `Settings` / `About`.
+- The Settings language choice changes the labels immediately; Save persists.
+  Body paragraphs and buttons still need a full translation pass.
+
 ## In progress
 
 - Video Seeker: slider, keyboard shortcuts, Play/Pause and playhead-mark
