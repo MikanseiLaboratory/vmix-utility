@@ -8,7 +8,7 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
+    AppContext as _, Bounds, Context, FocusHandle, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
     Window, WindowBounds, WindowOptions, AnyWindowHandle, div, linear_color_stop, linear_gradient, px, size,
 };
@@ -636,6 +636,7 @@ struct Shell {
     show_scan: bool,
     settings_tab: usize,
     show_donation: bool,
+    seeker_focus: FocusHandle,
     list_windows: HashMap<i32, AnyWindowHandle>,
     lists_window: Option<AnyWindowHandle>,
     settings_http_enabled: bool,
@@ -883,6 +884,7 @@ impl Shell {
             show_scan: false,
             settings_tab: 0,
             show_donation,
+            seeker_focus: cx.focus_handle().tab_stop(true),
             list_windows: HashMap::new(),
             lists_window: None,
             settings_http_enabled: settings.http_server_enabled,
@@ -3712,6 +3714,7 @@ impl Shell {
     }
     fn render_seeker(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
+        let seeker_keys = cx.entity().downgrade();
         if let Some(video) = self.selected_video() {
             if !self.seek_dragging {
                 let ratio = (video.position_ms as f32 / video.duration_ms.max(1) as f32)
@@ -3761,6 +3764,35 @@ impl Shell {
             .flex()
             .flex_col()
             .gap_4()
+            .id("seeker-page")
+            .track_focus(&self.seeker_focus)
+            .focusable()
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.seeker_focus.focus(window, cx);
+            }))
+            .on_key_down(move |event, _window, cx| {
+                let keys = seeker_keys.clone();
+                let key = event.keystroke.key.clone();
+                let shift = event.keystroke.modifiers.shift;
+                let _ = keys.update(cx, |this, cx| {
+                    match key.as_str() {
+                        "space" => {
+                            let running = this
+                                .selected_video()
+                                .map(|video| video.state == "Running")
+                                .unwrap_or(false);
+                            this.transport(if running { "Pause" } else { "Play" });
+                        }
+                        "left" => this.seek_relative(if shift { -5000 } else { -1000 }),
+                        "right" => this.seek_relative(if shift { 5000 } else { 1000 }),
+                        "i" => this.mark_at_playhead("in"),
+                        "o" => this.mark_at_playhead("out"),
+                        "r" => this.reset_marks(),
+                        _ => {}
+                    }
+                    cx.notify();
+                });
+            })
             .child(self.page_header(
                 self.nav_label(PAGE_SEEKER),
                 self.tr("Seek, transport and set Mark In/Out on playable inputs."),
@@ -4104,7 +4136,15 @@ impl Shell {
                                 .child(self.tr(
                                     "vMix snaps to keyframes when seeking. Marks apply to the frame actually reached.",
                                 )),
-                        ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(p.muted_fg)
+                                .child(self.tr(
+                                    "Space: Play/Pause · ←/→: ±1s · Shift+←/→: ±5s · I/O: Mark In/Out · R: Reset",
+                                )),
+                        )
                 )
             })
     }
@@ -5906,8 +5946,11 @@ impl Shell {
             .when(narrow, |this| this.justify_center())
             .bg(if selected { p.selection } else { p.sidebar })
             .hover(move |this| this.bg(p.muted_bg))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_nav(index);
+                if index == PAGE_SEEKER {
+                    this.seeker_focus.focus(window, cx);
+                }
                 cx.notify();
             }))
             .child(

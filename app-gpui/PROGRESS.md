@@ -105,6 +105,16 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Seeker keyboard shortcuts (round 22)
+
+- The Video Seeker page is a focusable key target (focus on nav entry/click).
+- Space toggles Play/Pause, arrows seek ±1s/±5s (Shift), I/O set marks and R
+  resets; a hint line documents the keys.
+- Verified with Space: position advanced 10.944 → 12.946 while the page had
+  focus, then paused again.
+- Remaining: signed feed/platform distribution, native Mica, final regression
+  sign-off.
+
 ## Update integrity and Blank QA (round 21)
 
 - GitHub release asset digests (`sha256:...`) are verified before the downloaded

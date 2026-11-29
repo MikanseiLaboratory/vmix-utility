@@ -309,5 +309,6 @@
   "Send": "送信",
   "Command sent": "コマンドを送信しました",
   "Send failed: {error}": "送信に失敗しました: {error}",
-  "Live": "ライブ"
+  "Live": "ライブ",
+  "Space: Play/Pause · ←/→: ±1s · Shift+←/→: ±5s · I/O: Mark In/Out · R: Reset": "Space: 再生/一時停止 · ←/→: ±1秒 · Shift+←/→: ±5秒 · I/O: Mark In/Out · R: リセット"
 }
