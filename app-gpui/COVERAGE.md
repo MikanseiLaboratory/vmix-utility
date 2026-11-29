@@ -138,7 +138,6 @@ actions.
 ## 7. Known gaps / next work
 
 1. macOS/Linux tray runtime and signed/notarized packages.
-3. —
-5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
+2. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
    exposes no Mica API).
-6. Final parity sign-off, real vMix regression matrix, PR review.
+3. Final parity sign-off and PR review.
