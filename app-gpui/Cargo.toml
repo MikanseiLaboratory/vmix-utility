@@ -1,6 +1,6 @@
 [package]
 name = "vmix-utility-gpui"
-version = "0.1.0"
+version = "3.0.0"
 edition = "2024"
 publish = false
 
@@ -8,6 +8,7 @@ publish = false
 gpui-kit = "0.11.0"
 vmix-utility-core = { path = "core" }
 env_logger = "0.11"
+open = "5"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
 [workspace]
 members = ["core"]

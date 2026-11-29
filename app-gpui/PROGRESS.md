@@ -72,15 +72,28 @@
   8008. The old MarkOut 13947 is not a keyframe and could not be restored via
   `SetPosition` (it snaps to 12946). The UI now documents keyframe snapping.
 
+## Done (round 5)
+
+- Settings: theme/density/language choices, default vMix IP/port, HTTP server
+  port/bind, Multiviewer toggle, logging level/file, Save, Open logs directory.
+  Startup theme now follows the saved setting (Auto maps to dark for now).
+- About: v3.0.0, repository/org/Twitch/Discord/license links, PolyForm Shield.
+- Blank Generator: Black/Transparent, count with 1..max validation, warnings,
+  confirmation step and an `AddInput` loop, then input-list refresh.
+- App version bumped to 3.0.0; added the `open` crate.
+- Rendering and build verified. Settings Save/theme application and actual
+  Blank creation were not verified through input automation (and creating
+  inputs on the running vMix was avoided); verify manually or in the final QA.
+
 ## In progress
 
 - Video Seeker: slider, keyboard shortcuts, Play/Pause and playhead-mark
   real-vMix verification.
+- Shortcut Generator, Multiview, i18n switching.
 - Per-connection auto-refresh polling (settings persist but the UI still polls
   at a fixed 750 ms).
 - List Manager host selector and popout/secondary window; Input Manager
   search/copy/sort.
-- Settings, Shortcut Generator, Blank Generator, Multiview, About.
 - Tray, HTTP/WS server, updater, packaging.
 
 ## Next tasks

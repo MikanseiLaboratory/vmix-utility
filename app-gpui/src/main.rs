@@ -15,8 +15,8 @@ use vmix_utility_core::mark_value::{clamp_frame, frame_to_millis, millis_to_fram
 use vmix_utility_core::service::MarkResult;
 use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
 use vmix_utility_core::types::{
-    AutoRefreshConfig, VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState,
-    VmixVideoListInput,
+    AppSettings, AutoRefreshConfig, ThemeMode as AppThemeMode, UIDensity,
+    VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
 };
 use vmix_utility_core::Core;
 
@@ -37,6 +37,10 @@ const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
 const PAGE_LISTS: usize = 4;
 const PAGE_SEEKER: usize = 5;
+const PAGE_SETTINGS: usize = 8;
+const PAGE_ABOUT: usize = 9;
+const PAGE_BLANK: usize = 2;
+const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
 
 const SIDEBAR: u32 = 0x171a21;
@@ -105,6 +109,22 @@ struct Shell {
     mark_frame: Entity<InputState>,
     marking: bool,
     toast: Option<String>,
+    settings_ip: Entity<InputState>,
+    settings_port: Entity<InputState>,
+    settings_http_port: Entity<InputState>,
+    settings_http_bind: Entity<InputState>,
+    settings_theme: AppThemeMode,
+    settings_density: UIDensity,
+    settings_locale: String,
+    settings_http_enabled: bool,
+    settings_multiview_enabled: bool,
+    settings_log_enabled: bool,
+    settings_log_file: bool,
+    settings_log_level: String,
+    blank_transparent: bool,
+    blank_count: Entity<InputState>,
+    blank_confirm: bool,
+    blank_generating: bool,
 }
 
 impl Shell {
@@ -132,9 +152,24 @@ impl Shell {
         let add_port = cx.new(|cx| InputState::new(window, cx).placeholder("8088"));
         let add_label = cx.new(|cx| InputState::new(window, cx).placeholder("Label (optional)"));
         let label_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New label"));
+        let settings = core.config.settings();
+        let logging = core.config.logging_config();
         let input_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New input name"));
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
+        let settings_ip = cx.new(|cx| {
+            InputState::new(window, cx).default_value(settings.default_vmix_ip.clone())
+        });
+        let settings_port = cx.new(|cx| {
+            InputState::new(window, cx).default_value(settings.default_vmix_port.to_string())
+        });
+        let settings_http_port = cx.new(|cx| {
+            InputState::new(window, cx).default_value(settings.http_server_port.to_string())
+        });
+        let settings_http_bind = cx.new(|cx| {
+            InputState::new(window, cx).default_value(settings.http_server_bind.clone())
+        });
+        let blank_count = cx.new(|cx| InputState::new(window, cx).default_value("1"));
 
         let mut rx = rx;
         cx.spawn(async move |this, cx| {
@@ -202,6 +237,22 @@ impl Shell {
             mark_frame,
             marking: false,
             toast: None,
+            settings_ip,
+            settings_port,
+            settings_http_port,
+            settings_http_bind,
+            settings_theme: settings.theme.clone(),
+            settings_density: settings.ui_density.clone(),
+            settings_locale: settings.locale.clone(),
+            settings_http_enabled: settings.http_server_enabled,
+            settings_multiview_enabled: settings.multiviewer_enabled,
+            settings_log_enabled: logging.enabled,
+            settings_log_file: logging.save_to_file,
+            settings_log_level: logging.level.clone(),
+            blank_transparent: false,
+            blank_count,
+            blank_confirm: false,
+            blank_generating: false,
         }
     }
 
@@ -328,6 +379,7 @@ impl Shell {
                 }
             }
             AppEvent::Toast(message) => {
+                self.blank_generating = false;
                 self.toast = Some(message);
             }
             AppEvent::Error(error) => {
@@ -335,6 +387,7 @@ impl Shell {
                 self.scanning = false;
                 self.video_lists_loading = false;
                 self.marking = false;
+                self.blank_generating = false;
                 self.error = Some(error);
             }
         }
@@ -742,6 +795,148 @@ impl Shell {
         });
     }
 
+    fn save_settings(&mut self, cx: &mut Context<Self>) {
+        let current = self.core.config.settings();
+        let ip = self.settings_ip.read(cx).value().trim().to_string();
+        let ip = if ip.is_empty() { current.default_vmix_ip.clone() } else { ip };
+        let port = self
+            .settings_port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .unwrap_or(current.default_vmix_port);
+        let http_port = self
+            .settings_http_port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .unwrap_or(current.http_server_port);
+        let bind = self.settings_http_bind.read(cx).value().trim().to_string();
+        let bind = if bind.is_empty() { current.http_server_bind.clone() } else { bind };
+
+        let settings = AppSettings {
+            default_vmix_ip: ip,
+            default_vmix_port: port,
+            theme: self.settings_theme.clone(),
+            ui_density: self.settings_density.clone(),
+            locale: self.settings_locale.clone(),
+            http_server_enabled: self.settings_http_enabled,
+            http_server_port: http_port,
+            http_server_bind: bind,
+            multiviewer_enabled: self.settings_multiview_enabled,
+        };
+
+        if let Err(error) = self.core.save_settings(settings.clone()) {
+            self.error = Some(error);
+            return;
+        }
+
+        let mut logging = self.core.config.logging_config();
+        logging.enabled = self.settings_log_enabled;
+        logging.level = self.settings_log_level.clone();
+        logging.save_to_file = self.settings_log_file;
+        self.core.config.set_logging_config(logging);
+        if let Err(error) = self.core.config.save() {
+            self.error = Some(error);
+            return;
+        }
+
+        let gpui_mode = match settings.theme {
+            AppThemeMode::Light => ThemeMode::Light,
+            AppThemeMode::Dark => ThemeMode::Dark,
+            AppThemeMode::Auto => ThemeMode::Dark,
+        };
+        Theme::change(gpui_mode, None, cx);
+        self.toast = Some("Settings saved".to_string());
+        self.error = None;
+    }
+
+    fn open_url(&mut self, url: &str) {
+        if let Err(error) = open::that(url) {
+            self.error = Some(error.to_string());
+        }
+    }
+
+    fn open_logs_directory(&mut self) {
+        let Some(path) = self.core.config.path().and_then(|path| path.parent()) else {
+            self.error = Some("Log directory is not available.".to_string());
+            return;
+        };
+        if let Err(error) = open::that(path) {
+            self.error = Some(error.to_string());
+        }
+    }
+
+    fn generate_blanks(&mut self, cx: &mut Context<Self>) {
+        let count = self
+            .blank_count
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(0);
+        let max = MAX_TOTAL_INPUTS.saturating_sub(self.inputs.len());
+        if count < 1 || count > max {
+            self.error = Some(format!("Blank の作成数は 1〜{max} の範囲で指定してください。"));
+            return;
+        }
+        self.blank_confirm = true;
+        self.toast = None;
+        self.error = None;
+    }
+
+    fn confirm_blanks(&mut self, cx: &mut Context<Self>) {
+        let Some(host) = self.selected_host.clone() else {
+            self.error = Some("接続を選択してください。".to_string());
+            return;
+        };
+        let count = self
+            .blank_count
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(0);
+        let port = self.selected_port();
+        let transparent = self.blank_transparent;
+        self.blank_confirm = false;
+        self.blank_generating = true;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let value = if transparent { "Colour|Transparent" } else { "Colour|Black" };
+            let mut params = HashMap::new();
+            params.insert("Value".to_string(), value.to_string());
+            for _ in 0..count {
+                if let Err(error) = core
+                    .connections
+                    .send_function(&host, Some(port), "AddInput", &params)
+                    .await
+                {
+                    let _ = tx.send(AppEvent::Error(error));
+                    return;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            match core.connections.inputs(&host, Some(port)).await {
+                Ok(inputs) => {
+                    let _ = tx.send(AppEvent::Inputs {
+                        host,
+                        result: Ok(inputs),
+                    });
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+            let _ = tx.send(AppEvent::Toast(format!(
+                "{count} 個の Blank を作成しました"
+            )));
+        });
+    }
+
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
         if index == PAGE_INPUTS {
@@ -752,6 +947,9 @@ impl Shell {
         }
         if index == PAGE_SEEKER {
             self.load_runtime();
+        }
+        if index == PAGE_BLANK {
+            self.load_inputs();
         }
     }
 
@@ -1915,6 +2113,651 @@ impl Shell {
             })
     }
 
+    fn render_blank(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let host = self.selected_host.clone().unwrap_or_default();
+        let port = self.selected_port();
+        let max = MAX_TOTAL_INPUTS.saturating_sub(self.inputs.len());
+        let bg = if self.blank_transparent { "Transparent" } else { "Black" };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(gpui_kit::FontWeight::BOLD)
+                    .child("Blank Generator"),
+            )
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child("Black / Transparent の Blank 入力を一括作成します。"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(0x3b2f1d))
+                    .text_sm()
+                    .text_color(rgb(0xfcd34d))
+                    .child("vMix が応答しない場合があります。")
+                    .child("一度に大量の入力を作成すると vMix がクラッシュする可能性があります。")
+                    .child("作成数と実際の入力数が一致しない場合があります。"),
+            )
+            .when_some(self.error.clone(), |this, error| {
+                this.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(0x3b1d1d))
+                        .text_color(rgb(0xfca5a5))
+                        .child(error),
+                )
+            })
+            .when(self.selected_host.is_none(), |this| {
+                this.child(div().text_color(rgb(MUTED)).child("接続を選択してください。"))
+            })
+            .when(self.selected_host.is_some(), |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(rgb(CARD))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .child(format!("{}:{}", host, port)),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(rgb(MUTED))
+                                        .child(format!(
+                                            "current {} inputs / max {}",
+                                            self.inputs.len(),
+                                            MAX_TOTAL_INPUTS
+                                        )),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().text_sm().text_color(rgb(MUTED)).child("Background"))
+                                .child(
+                                    div()
+                                        .id("blank-black")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(if !self.blank_transparent { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.blank_transparent = false;
+                                            cx.notify();
+                                        }))
+                                        .child("Black"),
+                                )
+                                .child(
+                                    div()
+                                        .id("blank-transparent")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(if self.blank_transparent { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.blank_transparent = true;
+                                            cx.notify();
+                                        }))
+                                        .child("Transparent"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().w(px(120.)).child(Input::new(&self.blank_count)))
+                                .child(
+                                    div()
+                                        .id("blank-generate")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(ACCENT))
+                                        .text_color(rgb(0xffffff))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.generate_blanks(cx);
+                                            cx.notify();
+                                        }))
+                                        .child("Generate"),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(rgb(MUTED))
+                                        .child(format!("1〜{max} 個 / {bg}")),
+                                ),
+                        )
+                        .when(self.blank_confirm, |this| {
+                            this.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .p_3()
+                                    .rounded_md()
+                                    .bg(rgb(0x11151c))
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .child(format!(
+                                        "{} 個の {} Blank を {}:{} に作成します。",
+                                        self.blank_count.read(cx).value(),
+                                        bg,
+                                        host,
+                                        port
+                                    ))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .id("blank-confirm")
+                                                    .px_3()
+                                                    .py_1()
+                                                    .rounded_md()
+                                                    .bg(rgb(ACCENT))
+                                                    .text_color(rgb(0xffffff))
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.confirm_blanks(cx);
+                                                        cx.notify();
+                                                    }))
+                                                    .child("Create"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("blank-cancel")
+                                                    .px_3()
+                                                    .py_1()
+                                                    .rounded_md()
+                                                    .bg(rgb(0x1f2937))
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.blank_confirm = false;
+                                                        cx.notify();
+                                                    }))
+                                                    .child("Cancel"),
+                                            ),
+                                    ),
+                            )
+                        })
+                        .when(self.blank_generating, |this| {
+                            this.child(div().text_sm().text_color(rgb(MUTED)).child("作成中…"))
+                        })
+                        .when_some(self.toast.clone(), |this, toast| {
+                            this.child(
+                                div()
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(0x123524))
+                                    .text_color(rgb(0x6ee7b7))
+                                    .child(toast),
+                            )
+                        }),
+                )
+            })
+    }
+
+    fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child("Settings"),
+                    )
+                    .child(
+                        div()
+                            .id("save-settings")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(ACCENT))
+                            .text_color(rgb(0xffffff))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.save_settings(cx);
+                                cx.notify();
+                            }))
+                            .child("Save"),
+                    ),
+            )
+            .when_some(self.toast.clone(), |this, toast| {
+                this.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(0x123524))
+                        .text_color(rgb(0x6ee7b7))
+                        .child(toast),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_lg().child("Appearance"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Theme"))
+                            .child(self.theme_chip("Auto", AppThemeMode::Auto, cx))
+                            .child(self.theme_chip("Light", AppThemeMode::Light, cx))
+                            .child(self.theme_chip("Dark", AppThemeMode::Dark, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Density"))
+                            .child(self.density_chip("Compact", UIDensity::Compact, cx))
+                            .child(self.density_chip("Comfortable", UIDensity::Comfortable, cx))
+                            .child(self.density_chip("Spacious", UIDensity::Spacious, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Language"))
+                            .child(self.locale_chip("System", "", cx))
+                            .child(self.locale_chip("日本語", "ja", cx))
+                            .child(self.locale_chip("English", "en", cx)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_lg().child("Connection defaults"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().w(px(140.)).text_sm().text_color(rgb(MUTED)).child("Default vMix IP"))
+                            .child(div().w(px(220.)).child(Input::new(&self.settings_ip)))
+                            .child(div().w(px(90.)).child(Input::new(&self.settings_port))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_lg().child("HTTP server / Multiviewer"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("HTTP server"))
+                            .child(self.bool_chip("http", "Enabled", self.settings_http_enabled, |this, cx| {
+                                this.settings_http_enabled = true;
+                                cx.notify();
+                            }, cx))
+                            .child(self.bool_chip("http", "Disabled", !self.settings_http_enabled, |this, cx| {
+                                this.settings_http_enabled = false;
+                                cx.notify();
+                            }, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().w(px(140.)).text_sm().text_color(rgb(MUTED)).child("Port / Bind"))
+                            .child(div().w(px(90.)).child(Input::new(&self.settings_http_port)))
+                            .child(div().w(px(220.)).child(Input::new(&self.settings_http_bind))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Multiviewer"))
+                            .child(self.bool_chip("multiview", "Enabled", self.settings_multiview_enabled, |this, cx| {
+                                this.settings_multiview_enabled = true;
+                                cx.notify();
+                            }, cx))
+                            .child(self.bool_chip("multiview", "Disabled", !self.settings_multiview_enabled, |this, cx| {
+                                this.settings_multiview_enabled = false;
+                                cx.notify();
+                            }, cx)),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child("HTTP サーバの起動・停止は Web サーバ移植後に有効化します。"),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_lg().child("Logging"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Logging"))
+                            .child(self.bool_chip("logging", "Enabled", self.settings_log_enabled, |this, cx| {
+                                this.settings_log_enabled = true;
+                                cx.notify();
+                            }, cx))
+                            .child(self.bool_chip("logging", "Disabled", !self.settings_log_enabled, |this, cx| {
+                                this.settings_log_enabled = false;
+                                cx.notify();
+                            }, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Level"))
+                            .children(["error", "warn", "info", "debug", "trace"].iter().map(|level| {
+                                let selected = self.settings_log_level == *level;
+                                let level = level.to_string();
+                                let level_for_click = level.clone();
+                                div()
+                                    .id(format!("log-level-{level}"))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.settings_log_level = level_for_click.clone();
+                                        cx.notify();
+                                    }))
+                                    .child(level)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Save to file"))
+                            .child(self.bool_chip("logfile", "On", self.settings_log_file, |this, cx| {
+                                this.settings_log_file = true;
+                                cx.notify();
+                            }, cx))
+                            .child(self.bool_chip("logfile", "Off", !self.settings_log_file, |this, cx| {
+                                this.settings_log_file = false;
+                                cx.notify();
+                            }, cx))
+                            .child(
+                                div()
+                                    .id("open-logs")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(0x1f2937))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_logs_directory();
+                                        cx.notify();
+                                    }))
+                                    .child("Open logs directory"),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_lg().child("Updates"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child("自動更新は v3 updater（署名付きフィード）の実装後に有効化します。"),
+                    ),
+            )
+    }
+
+    fn theme_chip(
+        &self,
+        label: &'static str,
+        value: AppThemeMode,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let selected = self.settings_theme == value;
+        div()
+            .id(format!("theme-{label}"))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings_theme = value.clone();
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    fn density_chip(
+        &self,
+        label: &'static str,
+        value: UIDensity,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let selected = self.settings_density == value;
+        div()
+            .id(format!("density-{label}"))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings_density = value.clone();
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    fn locale_chip(
+        &self,
+        label: &'static str,
+        value: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let selected = self.settings_locale == value;
+        div()
+            .id(format!("locale-{label}"))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings_locale = value.to_string();
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    fn bool_chip(
+        &self,
+        key: &'static str,
+        label: &'static str,
+        selected: bool,
+        handler: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .id(format!("bool-{key}-{label}"))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| handler(this, cx)))
+            .child(label)
+    }
+
+    fn render_about(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let links = [
+            ("GitHub repository", "https://github.com/MikanseiLaboratory/vmix-utility"),
+            ("Mikansei Laboratory", "https://mikanseilaboratory.github.io/"),
+            ("Twitch support", "https://subs.twitch.tv/flowingspdg"),
+            ("Discord", "https://discord.gg/YUbmg9Hq37"),
+            ("License (PolyForm Shield)", "https://github.com/MikanseiLaboratory/vmix-utility/blob/master/LICENSE"),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(gpui_kit::FontWeight::BOLD)
+                    .child("About"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_2xl().font_weight(gpui_kit::FontWeight::BOLD).child("vmix-utility"))
+                    .child(div().text_color(rgb(MUTED)).child(format!("v{} (GPUI / v3)", env!("CARGO_PKG_VERSION"))))
+                    .child("vMix オペレーター向けのデスクトップユーティリティ。")
+                    .child("GPUI Kit / Rust / vmix-rs"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_lg().child("Links"))
+                    .children(links.iter().enumerate().map(|(index, (label, url))| {
+                        let url = url.to_string();
+                        div()
+                            .id(("about-link", index))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(0x1f2937))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_url(&url);
+                                cx.notify();
+                            }))
+                            .child(*label)
+                    })),
+            )
+            .child(
+                div()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_lg().child("License"))
+                    .child("PolyForm Shield License 1.0.0")
+                    .child(div().text_sm().text_color(rgb(MUTED)).child("詳細はリポジトリの LICENSE を参照してください。")),
+            )
+    }
+
     fn render_logs(&self) -> impl IntoElement {
         let lines = snapshot(None, Some(400));
         div()
@@ -2058,13 +2901,25 @@ impl Render for Shell {
                             .when(self.nav == PAGE_SEEKER, |this| {
                                 this.child(self.render_seeker(cx))
                             })
+                            .when(self.nav == PAGE_BLANK, |this| {
+                                this.child(self.render_blank(cx))
+                            })
                             .when(self.nav == PAGE_LOGS, |this| this.child(self.render_logs()))
+                            .when(self.nav == PAGE_SETTINGS, |this| {
+                                this.child(self.render_settings(cx))
+                            })
+                            .when(self.nav == PAGE_ABOUT, |this| {
+                                this.child(self.render_about(cx))
+                            })
                             .when(
                                 self.nav != PAGE_CONNECTIONS
                                     && self.nav != PAGE_INPUTS
                                     && self.nav != PAGE_LISTS
                                     && self.nav != PAGE_SEEKER
-                                    && self.nav != PAGE_LOGS,
+                                    && self.nav != PAGE_BLANK
+                                    && self.nav != PAGE_LOGS
+                                    && self.nav != PAGE_SETTINGS
+                                    && self.nav != PAGE_ABOUT,
                                 |this| this.child(self.render_placeholder()),
                             ),
                     ),
@@ -2102,7 +2957,11 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
+            let initial_theme = match core.config.settings().theme {
+                AppThemeMode::Light => ThemeMode::Light,
+                _ => ThemeMode::Dark,
+            };
+            Theme::change(initial_theme, None, cx);
             let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);
             gpui_kit::open_window(
                 WindowOptions {

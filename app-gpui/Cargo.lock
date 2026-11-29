@@ -7518,10 +7518,11 @@ dependencies = [
 
 [[package]]
 name = "vmix-utility-gpui"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "env_logger",
  "gpui-kit",
+ "open",
  "tokio",
  "vmix-utility-core",
 ]
