@@ -125,7 +125,9 @@ actions.
 ## 6. Verification evidence
 
 - Live vMix: 35 inputs, statuses, list selection (List #35 item 1), seeker
-  seek/transport/marks, shortcut URL/Script/copy/batch, Multiview `/` and `/ws`.
+  seek/transport/marks, shortcut URL/Script/copy/batch/Send, Multiview `/` and `/ws`.
+- Blank creation: 1 Black Blank via the UI (35 → 36 inputs), removed again → 35.
+- Update download verifies the GitHub asset `digest` (sha256) when provided.
 - Native tray: NIM_ADD, close-to-tray, second-instance restore, tray Quit.
 - Native save dialog: opens while the app continues (worker thread).
 - Language pack: German `de.json` loaded without rebuild.

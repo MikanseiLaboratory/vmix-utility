@@ -619,6 +619,7 @@ struct Shell {
     update_status: Option<String>,
     update_url: Option<String>,
     update_download_url: Option<String>,
+    update_download_checksum: Option<String>,
     log_search: Entity<InputState>,
     log_level_filter: String,
     marking: bool,
@@ -865,6 +866,7 @@ impl Shell {
             update_status: None,
             update_url: None,
             update_download_url: None,
+            update_download_checksum: None,
             log_search,
             log_level_filter: "all".to_string(),
             marking: false,
@@ -1094,6 +1096,7 @@ impl Shell {
                         ));
                             self.update_url = Some(info.url);
                             self.update_download_url = info.download_url;
+                            self.update_download_checksum = info.download_checksum;
                         } else {
                             self.update_status = Some(self.tr_args(
                             "Latest version (v{version}).",
@@ -1101,6 +1104,7 @@ impl Shell {
                         ));
                             self.update_url = None;
                             self.update_download_url = None;
+                            self.update_download_checksum = None;
                         }
                     }
                     Err(error) => {
@@ -2540,12 +2544,13 @@ impl Shell {
             self.error = Some(self.tr("No update available."));
             return;
         };
+        let checksum = self.update_download_checksum.clone();
         self.update_downloading = true;
         self.update_status = Some(self.tr("Downloading installer…"));
         let runtime = Arc::clone(&self.runtime);
         let tx = self.tx.clone();
         runtime.spawn(async move {
-            let result = vmix_utility_core::updater::download(&url).await;
+            let result = vmix_utility_core::updater::download(&url, checksum.as_deref()).await;
             let _ = tx.send(AppEvent::UpdateDownloaded(result));
         });
     }
@@ -4113,20 +4118,7 @@ impl Shell {
         } else {
             self.tr("Black")
         };
-        let actions = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .rounded_full()
-                    .bg(p.muted_bg)
-                    .text_sm()
-                    .text_color(p.muted_fg)
-                    .child(self.tr("Create Blank inputs in bulk.")),
-            );
+        let actions = div();
 
         div()
             .flex()

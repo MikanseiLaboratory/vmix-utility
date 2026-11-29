@@ -18,6 +18,8 @@ pub struct UpdateInfo {
     pub url: String,
     /// Prefer the Windows installer asset when the release provides one.
     pub download_url: Option<String>,
+    /// GitHub asset digest, e.g. `sha256:...`.
+    pub download_checksum: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,6 +36,8 @@ struct Release {
 struct ReleaseAsset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 pub async fn check(current: &str) -> Result<UpdateInfo, String> {
@@ -69,11 +73,12 @@ pub async fn check(current: &str) -> Result<UpdateInfo, String> {
         available,
         notes: release.body,
         url: release.html_url,
-        download_url: select_installer(&release.assets),
+        download_url: select_installer(&release.assets).map(|asset| asset.browser_download_url.clone()),
+        download_checksum: select_installer(&release.assets).and_then(|asset| asset.digest.clone()),
     })
 }
 
-fn select_installer(assets: &[ReleaseAsset]) -> Option<String> {
+fn select_installer(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
     let installers: Vec<&ReleaseAsset> = assets
         .iter()
         .filter(|asset| {
@@ -89,12 +94,12 @@ fn select_installer(assets: &[ReleaseAsset]) -> Option<String> {
         })
         .or_else(|| installers.iter().find(|asset| asset.name.to_lowercase().ends_with(".exe")))
         .or_else(|| installers.first())
-        .map(|asset| asset.browser_download_url.clone())
+        .copied()
 }
 
 /// Download the installer to a temporary directory. Signature verification is
 /// intentionally left to the release pipeline for now.
-pub async fn download(url: &str) -> Result<std::path::PathBuf, String> {
+pub async fn download(url: &str, checksum: Option<&str>) -> Result<std::path::PathBuf, String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!("vmix-utility/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -114,6 +119,15 @@ pub async fn download(url: &str) -> Result<std::path::PathBuf, String> {
         .bytes()
         .await
         .map_err(|error| format!("Read update: {error}"))?;
+    if let Some(checksum) = checksum {
+        if let Some(expected) = checksum.strip_prefix("sha256:") {
+            use sha2::{Digest, Sha256};
+            let actual = format!("{:x}", Sha256::digest(&bytes));
+            if !actual.eq_ignore_ascii_case(expected) {
+                return Err("Update checksum mismatch".to_string());
+            }
+        }
+    }
     let name = url
         .split('/')
         .next_back()
@@ -169,14 +183,18 @@ mod tests {
             ReleaseAsset {
                 name: "vmix-utility_3.0.0_x64.msi".to_string(),
                 browser_download_url: "https://example/msi".to_string(),
+                digest: None,
             },
             ReleaseAsset {
                 name: "vmix-utility_3.0.0_x64-setup.exe".to_string(),
                 browser_download_url: "https://example/setup".to_string(),
+                digest: Some("sha256:abc".to_string()),
             },
         ];
-        assert_eq!(select_installer(&assets).as_deref(), Some("https://example/setup"));
-        assert_eq!(select_installer(&[]), None);
+        let selected = select_installer(&assets).expect("installer");
+        assert_eq!(selected.browser_download_url, "https://example/setup");
+        assert_eq!(selected.digest.as_deref(), Some("sha256:abc"));
+        assert!(select_installer(&[]).is_none());
     }
 
     #[test]

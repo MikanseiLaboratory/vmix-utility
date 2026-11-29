@@ -105,6 +105,18 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Update integrity and Blank QA (round 21)
+
+- GitHub release asset digests (`sha256:...`) are verified before the downloaded
+  installer is opened; core tests cover installer selection and the digest path.
+- Real vMix QA for Blank creation: one Black Blank was created (35 → 36 inputs),
+  the toast/count updated, then the test input was removed through RemoveInput
+  (back to 35).
+- Removed the duplicated Blank header badge; neutral opaque surfaces kept after
+  the transparency experiment.
+- Remaining: code signing/signed feed, macOS/Linux distribution, seeker keys,
+  native Mica, final regression sign-off.
+
 ## Window reuse and focus (round 20)
 
 - Secondary List Manager / VideoList windows are tracked by list number and a
