@@ -105,6 +105,16 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Review-ready PR (round 27)
+
+- Final CI (Windows build+tests, macOS app package, Linux deb package) is green.
+- PR #313 is marked ready for review and reports MERGEABLE.
+- Windows functional parity, signed update download/silent install, live/reused
+  secondary windows, seeker keys, i18n and packaging are in place.
+- Remaining follow-ups: native tray runtime on macOS/Linux, notarization/signing
+  of non-Windows packages, native Mica. vMix itself is Windows-only, so the
+  Windows target is the functional reference.
+
 ## Optional silent update install (round 26)
 
 - Updates tab exposes an opt-in "Install silently after download" switch.

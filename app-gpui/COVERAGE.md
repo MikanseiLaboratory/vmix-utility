@@ -8,8 +8,9 @@
 ## Verdict
 
 Windows functional parity is implemented and exercised against a live vMix
-instance. The remaining gaps are platform distribution (macOS/Linux tray and
-packaging) and the signed updater feed/silent install. The v2 "Developer" page
+instance, and macOS/Linux builds plus `.app`/`.deb` packages are validated in
+CI. The remaining gaps are the native tray runtime on macOS/Linux and native
+Mica (not exposed by gpui-kit 0.11). The v2 "Developer" page
 is represented by the v3 "About" page, which includes the same credits, support
 links and full license text.
 
