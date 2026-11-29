@@ -425,7 +425,7 @@ pub struct VmixRuntimeState {
 }
 
 /// Runtime status of the built-in HTTP/WebSocket server.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct HttpServerStatus {
     pub running: bool,
     pub port: u16,

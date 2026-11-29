@@ -35,8 +35,32 @@ pub mod network_scanner;
 pub mod service;
 pub mod types;
 pub mod vmix;
+pub mod web_server;
 pub mod vmix_cache;
 
 pub use config::ConfigStore;
 pub use service::Core;
 pub use vmix::ConnectionManager;
+#[macro_export]
+macro_rules! server_log {
+    (debug, $($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        log::debug!("{}", message);
+        $crate::logging::record("server", "debug", &message);
+    }};
+    (info, $($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        log::info!("{}", message);
+        $crate::logging::record("server", "info", &message);
+    }};
+    (warn, $($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        log::warn!("{}", message);
+        $crate::logging::record("server", "warn", &message);
+    }};
+    (error, $($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        log::error!("{}", message);
+        $crate::logging::record("server", "error", &message);
+    }};
+}

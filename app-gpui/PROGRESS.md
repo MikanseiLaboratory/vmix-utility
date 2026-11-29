@@ -85,16 +85,36 @@
   Blank creation were not verified through input automation (and creating
   inputs on the running vMix was avoided); verify manually or in the final QA.
 
+## Done (round 6)
+
+- Ported the v2 HTTP/WebSocket server (`web_server.rs` + `web/` assets) into
+  the core crate. Added `server_log!`, `HttpServerStatus: Default`, server
+  handles on `ConnectionManager`, and `Core::apply_server_settings`.
+- The GPUI app starts the server from the saved settings at launch and applies
+  changes on Settings Save. Added the Multiview page: server status/URLs,
+  vMix host, input (mix-first), composed URL, Open in browser.
+- Verified on v3 (v2 app stopped to free the port):
+  - v3 owns `192.168.3.44:8089`.
+  - `GET /multiview` → 200 (14901 bytes); `GET /` → 200.
+  - `WS /ws?host=127.0.0.1` → 9212-byte `vmix-state` snapshot, vMix 30.0.0.25,
+    35 inputs, active 2.
+  - Logs show "HTTP server listening", "Polling 127.0.0.1" and the WebSocket
+    client connect/disconnect.
+  - Headless Edge loaded the Multiview page and reported "Mix2/Mix3 has no
+    layers" because those mix inputs have no layers in this vMix preset.
+- Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
+  reported the bind error correctly before the restart.
+
 ## In progress
 
 - Video Seeker: slider, keyboard shortcuts, Play/Pause and playhead-mark
   real-vMix verification.
-- Shortcut Generator, Multiview, i18n switching.
+- Shortcut Generator, i18n switching.
 - Per-connection auto-refresh polling (settings persist but the UI still polls
   at a fixed 750 ms).
 - List Manager host selector and popout/secondary window; Input Manager
   search/copy/sort.
-- Tray, HTTP/WS server, updater, packaging.
+- Tray, updater, packaging.
 
 ## Next tasks
 

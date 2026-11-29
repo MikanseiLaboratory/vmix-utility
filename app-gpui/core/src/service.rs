@@ -8,19 +8,47 @@ use crate::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_F
 use crate::types::{AppSettings, AutoRefreshConfig, VmixConnection};
 use crate::vmix::ConnectionManager;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::time::{sleep, Duration};
 
 pub struct Core {
     pub config: Arc<ConfigStore>,
     pub connections: ConnectionManager,
+    pub server: crate::web_server::WebServerSlot,
 }
 
 impl Core {
     pub fn load() -> Arc<Self> {
         let config = Arc::new(ConfigStore::load());
         let connections = ConnectionManager::from_config(&config.config());
-        Arc::new(Self { config, connections })
+        let server = Arc::new(Mutex::new(crate::web_server::WebServerRuntime::default()));
+        Arc::new(Self { config, connections, server })
+    }
+
+    pub fn http_server_status(&self) -> crate::types::HttpServerStatus {
+        self.server
+            .lock()
+            .map(|runtime| runtime.status())
+            .unwrap_or_default()
+    }
+
+    pub async fn apply_server_settings(
+        &self,
+        enabled: bool,
+        port: u16,
+        bind: &str,
+    ) -> Result<crate::types::HttpServerStatus, String> {
+        crate::web_server::apply_settings(
+            &self.server,
+            self.connections.clients_handle(),
+            self.connections.auto_refresh_handle(),
+            self.connections.cache(),
+            enabled,
+            port,
+            bind,
+        )
+        .await?;
+        Ok(self.http_server_status())
     }
 
     pub fn save(&self) -> Result<(), String> {

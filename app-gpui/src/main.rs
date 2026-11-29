@@ -15,7 +15,7 @@ use vmix_utility_core::mark_value::{clamp_frame, frame_to_millis, millis_to_fram
 use vmix_utility_core::service::MarkResult;
 use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
 use vmix_utility_core::types::{
-    AppSettings, AutoRefreshConfig, ThemeMode as AppThemeMode, UIDensity,
+    AppSettings, AutoRefreshConfig, HttpServerStatus, ThemeMode as AppThemeMode, UIDensity,
     VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
 };
 use vmix_utility_core::Core;
@@ -37,6 +37,7 @@ const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
 const PAGE_LISTS: usize = 4;
 const PAGE_SEEKER: usize = 5;
+const PAGE_MULTIVIEW: usize = 6;
 const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
@@ -72,6 +73,7 @@ enum AppEvent {
         result: Result<Vec<VmixVideoListInput>, String>,
     },
     Runtime(Result<VmixRuntimeState, String>),
+    ServerStatus(Result<HttpServerStatus, String>),
     Marked(Result<MarkResult, String>),
     Toast(String),
     Error(String),
@@ -125,6 +127,8 @@ struct Shell {
     blank_count: Entity<InputState>,
     blank_confirm: bool,
     blank_generating: bool,
+    http_status: Option<HttpServerStatus>,
+    multiview_input: Option<String>,
 }
 
 impl Shell {
@@ -195,6 +199,20 @@ impl Shell {
             }
         });
 
+        let server_core = Arc::clone(&core);
+        let server_tx = tx.clone();
+        runtime.spawn(async move {
+            let settings = server_core.config.settings();
+            let result = server_core
+                .apply_server_settings(
+                    settings.http_server_enabled,
+                    settings.http_server_port,
+                    &settings.http_server_bind,
+                )
+                .await;
+            let _ = server_tx.send(AppEvent::ServerStatus(result));
+        });
+
         let iface_tx = tx.clone();
         runtime.spawn(async move {
             let interfaces = tokio::task::spawn_blocking(get_network_interfaces)
@@ -253,6 +271,8 @@ impl Shell {
             blank_count,
             blank_confirm: false,
             blank_generating: false,
+            http_status: None,
+            multiview_input: None,
         }
     }
 
@@ -363,6 +383,14 @@ impl Shell {
                     self.vmix_runtime = Some(runtime);
                 }
                 Err(error) => self.error = Some(error),
+            },
+            AppEvent::ServerStatus(result) => match result {
+                Ok(status) => {
+                    self.http_status = Some(status);
+                }
+                Err(error) => {
+                    self.error = Some(error);
+                }
             },
             AppEvent::Marked(result) => {
                 self.marking = false;
@@ -849,6 +877,19 @@ impl Shell {
             AppThemeMode::Auto => ThemeMode::Dark,
         };
         Theme::change(gpui_mode, None, cx);
+
+        let server_enabled = settings.http_server_enabled;
+        let server_port = settings.http_server_port;
+        let server_bind = settings.http_server_bind.clone();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core
+                .apply_server_settings(server_enabled, server_port, &server_bind)
+                .await;
+            let _ = tx.send(AppEvent::ServerStatus(result));
+        });
+
         self.toast = Some("Settings saved".to_string());
         self.error = None;
     }
@@ -949,6 +990,9 @@ impl Shell {
             self.load_runtime();
         }
         if index == PAGE_BLANK {
+            self.load_inputs();
+        }
+        if index == PAGE_MULTIVIEW {
             self.load_inputs();
         }
     }
@@ -2758,6 +2802,256 @@ impl Shell {
             )
     }
 
+    fn render_multiview(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let status = self.http_status.clone().unwrap_or_default();
+        let connected: Vec<VmixConnection> = self
+            .statuses
+            .iter()
+            .filter(|connection| connection.status == "Connected")
+            .cloned()
+            .collect();
+        let host = self.selected_host.clone().unwrap_or_default();
+        let bind = self.core.config.settings().http_server_bind;
+        let base = if status.running && !status.urls.is_empty() {
+            if bind != "0.0.0.0" {
+                status
+                    .urls
+                    .iter()
+                    .find(|url| url.contains(&bind))
+                    .cloned()
+                    .unwrap_or_else(|| status.urls[0].clone())
+            } else {
+                status
+                    .urls
+                    .iter()
+                    .find(|url| !url.contains("127.0.0.1"))
+                    .cloned()
+                    .unwrap_or_else(|| status.urls[0].clone())
+            }
+        } else {
+            let url_host = if bind == "0.0.0.0" { "127.0.0.1" } else { &bind };
+            format!("http://{url_host}:{}", status.port)
+        };
+        let query = if host.is_empty() {
+            String::new()
+        } else if let Some(input) = &self.multiview_input {
+            format!("?host={host}&input={input}")
+        } else {
+            format!("?host={host}")
+        };
+        let url = format!("{}/multiview{}", base.trim_end_matches('/'), query);
+
+        let mut ordered = Vec::new();
+        for input in &self.inputs {
+            let kind = input.input_type.to_lowercase();
+            if kind.contains("mix") || kind.contains("multiview") {
+                ordered.push(input);
+            }
+        }
+        for input in &self.inputs {
+            let kind = input.input_type.to_lowercase();
+            if !kind.contains("mix") && !kind.contains("multiview") {
+                ordered.push(input);
+            }
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child("Multiview"),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_full()
+                            .bg(if status.running { rgb(0x123524) } else { rgb(0x3b1d1d) })
+                            .text_sm()
+                            .text_color(if status.running { rgb(0x6ee7b7) } else { rgb(0xfca5a5) })
+                            .child(if status.running { "Server running" } else { "Server stopped" }),
+                    )
+                    .child(
+                        div()
+                            .id("refresh-server")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(0x1f2937))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.http_status = Some(this.core.http_server_status());
+                                cx.notify();
+                            }))
+                            .child("Refresh"),
+                    ),
+            )
+            .when_some(self.error.clone(), |this, error| {
+                this.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(0x3b1d1d))
+                        .text_color(rgb(0xfca5a5))
+                        .child(error),
+                )
+            })
+            .when(!status.running, |this| {
+                this.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(0x3b2f1d))
+                        .text_color(rgb(0xfcd34d))
+                        .child("HTTP サーバが停止しています。Settings で有効化して Save してください。"),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_sm().text_color(rgb(MUTED)).child(format!(
+                        "HTTP :{} / bind {}",
+                        status.port, status.bind
+                    )))
+                    .children(status.urls.iter().map(|url| {
+                        div().text_sm().text_color(rgb(MUTED)).child(url.clone())
+                    }))
+                    .when_some(status.last_error.clone(), |this, error| {
+                        this.child(div().text_sm().text_color(rgb(0xfca5a5)).child(error))
+                    }),
+            )
+            .when(connected.is_empty(), |this| {
+                this.child(div().text_color(rgb(MUTED)).child("接続中の vMix がありません。"))
+            })
+            .when(!connected.is_empty(), |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .p_3()
+                        .rounded_lg()
+                        .bg(rgb(CARD))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .child(div().text_sm().text_color(rgb(MUTED)).child("vMix host"))
+                        .children(connected.iter().map(|connection| {
+                            let selected = self.selected_host.as_deref() == Some(connection.host.as_str());
+                            let host = connection.host.clone();
+                            div()
+                                .id(format!("multiview-host-{}", connection.host))
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.selected_host = Some(host.clone());
+                                    this.multiview_input = None;
+                                    this.load_inputs();
+                                    cx.notify();
+                                }))
+                                .child(format!("{} ({})", connection.label, connection.host))
+                        })),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_sm().text_color(rgb(MUTED)).child("Input"))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("multiview-auto")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if self.multiview_input.is_none() { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.multiview_input = None;
+                                        cx.notify();
+                                    }))
+                                    .child("Auto"),
+                            )
+                            .children(ordered.iter().map(|input| {
+                                let key = input.key.clone();
+                                let selected = self.multiview_input.as_deref() == Some(input.key.as_str());
+                                div()
+                                    .id(format!("multiview-input-{}", input.key))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.multiview_input = Some(key.clone());
+                                        cx.notify();
+                                    }))
+                                    .child(format!(  "{}: {}", input.number, input.short_title.as_deref().unwrap_or(&input.title)  ))
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().flex_1().text_sm().child(url.clone()))
+                    .child(
+                        div()
+                            .id("open-multiview")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(if status.running { rgb(ACCENT) } else { rgb(0x374151) })
+                            .text_color(rgb(0xffffff))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if status.running {
+                                    this.open_url(&url);
+                                }
+                                cx.notify();
+                            }))
+                            .child("Open in browser"),
+                    ),
+            )
+    }
+
     fn render_logs(&self) -> impl IntoElement {
         let lines = snapshot(None, Some(400));
         div()
@@ -2901,6 +3195,9 @@ impl Render for Shell {
                             .when(self.nav == PAGE_SEEKER, |this| {
                                 this.child(self.render_seeker(cx))
                             })
+                            .when(self.nav == PAGE_MULTIVIEW, |this| {
+                                this.child(self.render_multiview(cx))
+                            })
                             .when(self.nav == PAGE_BLANK, |this| {
                                 this.child(self.render_blank(cx))
                             })
@@ -2916,6 +3213,7 @@ impl Render for Shell {
                                     && self.nav != PAGE_INPUTS
                                     && self.nav != PAGE_LISTS
                                     && self.nav != PAGE_SEEKER
+                                    && self.nav != PAGE_MULTIVIEW
                                     && self.nav != PAGE_BLANK
                                     && self.nav != PAGE_LOGS
                                     && self.nav != PAGE_SETTINGS

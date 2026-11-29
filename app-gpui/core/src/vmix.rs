@@ -56,6 +56,14 @@ impl ConnectionManager {
         Arc::clone(&self.cache)
     }
 
+    pub fn clients_handle(&self) -> Arc<Mutex<Vec<VmixClientWrapper>>> {
+        Arc::clone(&self.clients)
+    }
+
+    pub fn auto_refresh_handle(&self) -> Arc<Mutex<HashMap<String, AutoRefreshConfig>>> {
+        Arc::clone(&self.auto_refresh)
+    }
+
     pub fn client_for(&self, host: &str) -> Option<VmixClientWrapper> {
         self.clients
             .lock()

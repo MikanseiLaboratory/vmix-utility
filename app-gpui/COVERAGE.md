@@ -44,6 +44,7 @@
 | List Manager | 🚧 VideoLists/items/SelectIndex; popout and host selector pending |
 | Video Seeker | 🚧 Transport/seek/Mark In/Out/frame marks; slider and keyboard pending |
 | Settings / About | 🚧 Config UI and links; save/theme verification pending |
+| HTTP/WS + Multiview | ✅ Ported server, startup/Save apply, GPUI Multiview, live WS snapshot |
 | Blank Generator | 🚧 Black/Transparent bulk AddInput; creation QA pending |
 | Other pages | ⬜ Placeholder |
 | Tray / HTTP server / updater / packaging | ⬜ Not started |
