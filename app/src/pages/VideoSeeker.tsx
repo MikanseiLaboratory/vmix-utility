@@ -32,17 +32,28 @@ import { useToast, ToastSnackbar } from '../hooks/useToast';
 import { useVMixStatus } from '../hooks/useVMixStatus';
 import { vmixService, type VideoTransportInfo, type VmixRuntimeState } from '../services/vmixService';
 import { clampFrame, frameToMillis, millisToFrame } from '../utils/markValue';
+import { planSeekChunk } from '../utils/seekPlan';
 import { seekMillis, seekRelative } from '../utils/seekValue';
 
 const POLL_INTERVALS = [100, 200, 500, 1000];
 const DEFAULT_POLL_MS = 200;
-const DRAG_SEEK_INTERVAL_MS = 100;
+const DRAG_SEEK_INTERVAL_MS = 50;
 const LOCAL_HOLD_MS = 1600;
 // While a jog runs, the input really plays for a few tens of milliseconds.
 // Hold the paused state so the button label does not flip to "Pause".
 const JOG_STATE_HOLD_MS = 1500;
 // Swipe moves are batched: only the latest position is sent, at most this often.
-const SWIPE_FLUSH_MS = 140;
+const SWIPE_FLUSH_MS = 60;
+// Landing on an exact frame requires playback past the keyframe. Keep the
+// correction bounded so a drag release cannot run away on a long-GOP file.
+const EXACT_SEEK_TOLERANCE_MS = 20;
+const EXACT_SEEK_ABORT_MS = 70;
+const EXACT_SEEK_BUDGET_MS = 4000;
+const EXACT_SEEK_MAX_ATTEMPTS = 10;
+// vMix applies SetRate asynchronously; give it a moment before Play so a
+// chunk does not start at the previous rate and overshoot.
+const EXACT_SEEK_RATE_SETTLE_MS = 120;
+const EXACT_SEEK_STATE_HOLD_MS = 4500;
 // Fixed width keeps the transport buttons from shifting when labels change.
 const PLAY_BUTTON_MIN_WIDTH = 112;
 // vMix does not expose each input's frame rate over HTTP. Steps are sent as
@@ -79,6 +90,7 @@ const VideoSeeker = () => {
   const [frameText, setFrameText] = useState<string | null>(null);
   const [markFrameText, setMarkFrameText] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
+  const [landing, setLanding] = useState(false);
   const [swipePx, setSwipePx] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
   const [pollInterval, setPollInterval] = useState(DEFAULT_POLL_MS);
@@ -115,6 +127,12 @@ const VideoSeeker = () => {
   const frameWorkerPromiseRef = useRef<Promise<void> | null>(null);
   // A mark operation owns the playhead while it positions and then marks.
   const markingRef = useRef(false);
+  // Every playhead action takes a token; an older exact-seek stops when it no
+  // longer owns the token, so a new drag or step is never fought by the old one.
+  const landingTokenRef = useRef(0);
+  // Exact seeks can be cancelled, but their last playback chunk still has to
+  // pause. This counts the ones still winding down so a mark can wait for it.
+  const landingCountRef = useRef(0);
   // Last position known to be true, used as the base for the next step.
   const latestPositionRef = useRef(0);
   // While a seek is running, ignore polled positions for this input so the
@@ -316,6 +334,7 @@ const VideoSeeker = () => {
       if (!video || markingRef.current) {
         return;
       }
+      landingTokenRef.current += 1;
       // An explicit scrub wins over any queued frame steps.
       pendingFramesRef.current = 0;
       const clamped = Math.max(0, Math.min(video.duration_ms, Math.round(positionMs)));
@@ -597,45 +616,111 @@ const VideoSeeker = () => {
   /**
    * Move the playhead to `targetMs` and return the position vMix reports.
    *
-   * Unlike seekToPosition this waits for the move to finish. MarkIn/MarkOut
-   * apply wherever the playhead is when the command arrives, so the mark must
-   * not be sent while a seek or frame step is still running.
+   * vMix's SetPosition snaps back to the previous keyframe, so a paused input
+   * cannot reach a frame between keyframes directly. This seeks to the
+   * keyframe, then plays the remainder in short chunks and pauses. Chunks aim
+   * short so they never overshoot; the loop is bounded by a time budget.
+   *
+   * Pass a landing token so a new drag or step can cancel an older correction.
    */
-  const positionExactly = useCallback(
-    async (videoKey: string, targetMs: number): Promise<number> => {
+  const seekToExact = useCallback(
+    async (videoKey: string, targetMs: number, token: number): Promise<number> => {
       const video = selectedVideo;
       if (!video) {
         return targetMs;
       }
-      const clamped = Math.max(0, Math.min(video.duration_ms, Math.round(targetMs)));
-      const before = latestPositionRef.current;
-      const delta = clamped - before;
-      if (delta === 0) {
-        return before;
-      }
+      const target = Math.max(0, Math.min(video.duration_ms, Math.round(targetMs)));
+      const deadline = Date.now() + EXACT_SEEK_BUDGET_MS;
+      const holdUntil = Date.now() + EXACT_SEEK_STATE_HOLD_MS;
+      const cancelled = () => token !== landingTokenRef.current;
 
-      if (Math.abs(delta) <= frameMs * 3) {
-        const frames = Math.max(1, Math.abs(Math.round(delta / frameMs))) * Math.sign(delta);
-        await microStep(videoKey, frames);
-        return latestPositionRef.current;
-      }
-
-      // Keep polled positions from overwriting the playhead while the mark
-      // seek runs, unless an outer operation already owns it.
-      const ownsBusyKey = busyKeyRef.current !== videoKey;
-      if (ownsBusyKey) {
-        busyKeyRef.current = videoKey;
-      }
+      // Stop playback so the playhead cannot move between readback and pause.
+      busyKeyRef.current = videoKey;
+      stateHoldRef.current = { key: videoKey, state: 'Paused', until: holdUntil };
+      landingCountRef.current += 1;
+      setLanding(true);
       try {
-        return await applyLongSeek(videoKey, clamped, before);
+        await waitForFrameWorker();
+        await send('Pause', { Input: videoKey });
+        patchVideo(videoKey, { state: 'Paused' });
+        await settle();
+        if (cancelled()) {
+          return latestPositionRef.current;
+        }
+
+        await send('SetPosition', { Input: videoKey, Value: seekMillis(target) });
+        await settle();
+        if (cancelled()) {
+          return latestPositionRef.current;
+        }
+
+        let actual = (await readPosition(videoKey)) ?? latestPositionRef.current;
+        latestPositionRef.current = actual;
+        patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+
+        for (let attempt = 0; attempt < EXACT_SEEK_MAX_ATTEMPTS; attempt += 1) {
+          const gap = target - actual;
+          if (Math.abs(gap) <= EXACT_SEEK_TOLERANCE_MS || Date.now() >= deadline) {
+            break;
+          }
+          if (cancelled()) {
+            return actual;
+          }
+
+          if (gap < 0) {
+            // Playback cannot go backwards; re-seek so the next chunk can play
+            // forward from the keyframe before the target.
+            await send('SetPosition', { Input: videoKey, Value: seekMillis(target) });
+            await settle();
+          } else {
+            const chunk = planSeekChunk(gap, frameMs, EXACT_SEEK_TOLERANCE_MS);
+            if (!chunk) {
+              break;
+            }
+            await send('SetRate', { Input: videoKey, Value: String(chunk.rate) });
+            await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_RATE_SETTLE_MS));
+            await send('Play', { Input: videoKey });
+            await new Promise((resolve) => setTimeout(resolve, chunk.holdMs));
+            await send('Pause', { Input: videoKey });
+            await send('SetRate', { Input: videoKey, Value: '1' });
+            await settle();
+          }
+          if (cancelled()) {
+            return latestPositionRef.current;
+          }
+
+          const next = await readPosition(videoKey);
+          if (next === null || next === actual) {
+            break;
+          }
+          actual = next;
+          latestPositionRef.current = actual;
+          patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+        }
+
+        latestPositionRef.current = actual;
+        patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+        return actual;
       } finally {
-        if (ownsBusyKey) {
-          busyKeyRef.current = null;
+        busyKeyRef.current = null;
+        landingCountRef.current = Math.max(0, landingCountRef.current - 1);
+        if (landingCountRef.current === 0) {
+          setLanding(false);
+        }
+        if (stateHoldRef.current?.until === holdUntil) {
+          stateHoldRef.current = null;
         }
       }
     },
-    [applyLongSeek, frameMs, microStep, selectedVideo],
+    [frameMs, patchVideo, readPosition, selectedVideo, send, settle, waitForFrameWorker],
   );
+
+  /** Let a cancelled exact seek finish its current playback chunk and pause. */
+  const waitForLanding = useCallback(async () => {
+    for (let attempt = 0; attempt < 60 && landingCountRef.current > 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }, []);
 
   const nudge = useCallback(
     (deltaMs: number) => {
@@ -643,6 +728,7 @@ const VideoSeeker = () => {
       if (!video || markingRef.current) {
         return;
       }
+      landingTokenRef.current += 1;
       if (Math.abs(deltaMs) <= frameMs * 3) {
         stepFrames(Math.max(1, Math.abs(Math.round(deltaMs / frameMs))) * Math.sign(deltaMs));
         return;
@@ -663,6 +749,7 @@ const VideoSeeker = () => {
     if (frameWorkerRef.current || markingRef.current) {
       return;
     }
+    landingTokenRef.current += 1;
     const nextState = video.state === 'Running' ? 'Paused' : 'Running';
     patchVideo(video.key, { state: nextState });
     void send(nextState === 'Paused' ? 'Pause' : 'Play', { Input: video.key });
@@ -672,6 +759,7 @@ const VideoSeeker = () => {
     if (!video || markingRef.current) {
       return;
     }
+    landingTokenRef.current += 1;
     pendingFramesRef.current = 0;
     latestPositionRef.current = 0;
     patchVideo(video.key, { position_ms: 0 });
@@ -699,11 +787,15 @@ const VideoSeeker = () => {
       if (!video || markingRef.current) {
         return;
       }
+      landingTokenRef.current += 1;
       markingRef.current = true;
       setMarking(true);
       try {
-        // A frame step owns Play/Pause, so let it settle before marking.
+        // A frame step owns Play/Pause, and a cancelled exact seek may still be
+        // playing its last chunk. Let both settle so the mark cannot land on a
+        // moving playhead.
         await waitForFrameWorker();
+        await waitForLanding();
         const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: video.key });
         if (ok) {
           showToast(
@@ -719,7 +811,7 @@ const VideoSeeker = () => {
         setMarking(false);
       }
     },
-    [frameRate, markLabel, selectedVideo, send, showToast, t, waitForFrameWorker],
+    [frameRate, markLabel, selectedVideo, send, showToast, t, waitForFrameWorker, waitForLanding],
   );
 
   /**
@@ -750,41 +842,43 @@ const VideoSeeker = () => {
       // Marking owns the playhead: drop queued steps and let the running one end.
       pendingFramesRef.current = 0;
       pendingSeekRef.current = null;
+      const token = ++landingTokenRef.current;
       try {
         await waitForFrameWorker();
         await enqueueSeek(async () => {
-          busyKeyRef.current = key;
-          try {
-            const paused = await send('Pause', { Input: key });
-            if (!paused) {
-              return;
-            }
-            patchVideo(key, { state: 'Paused' });
-            await settle();
+          // Another drag or step took over before this task ran: do not clear
+          // the existing mark for a mark that will no longer be applied.
+          if (token !== landingTokenRef.current) {
+            return;
+          }
+          // vMix clamps seeks to the current Mark In/Out range, so the mark
+          // that is about to be replaced has to be cleared before moving.
+          // Without this, a new In before the current In (or Out after the
+          // current Out) would silently land on the old boundary.
+          await send(kind === 'in' ? 'MarkResetIn' : 'MarkResetOut', { Input: key });
+          const landed = await seekToExact(key, targetMs, token);
+          if (token !== landingTokenRef.current) {
+            return;
+          }
+          if (Math.abs(landed - targetMs) > EXACT_SEEK_ABORT_MS) {
+            showToast(
+              t('videoSeeker.markUnreachable', {
+                frame: millisToFrame(landed, frameRate),
+              }),
+              'error',
+            );
+            return;
+          }
 
-            const confirmed = (await readPosition(key)) ?? latestPositionRef.current;
-            latestPositionRef.current = confirmed;
-            patchVideo(key, { position_ms: confirmed });
-
-            await positionExactly(key, targetMs);
-            const landed = (await readPosition(key)) ?? latestPositionRef.current;
-            latestPositionRef.current = landed;
-            patchVideo(key, { position_ms: landed });
-
-            const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: key });
-            if (ok) {
-              showToast(
-                t('videoSeeker.markApplied', {
-                  mark: markLabel(kind),
-                  frame: millisToFrame(landed, frameRate),
-                }),
-                'success',
-              );
-            }
-          } finally {
-            if (busyKeyRef.current === key) {
-              busyKeyRef.current = null;
-            }
+          const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: key });
+          if (ok) {
+            showToast(
+              t('videoSeeker.markApplied', {
+                mark: markLabel(kind),
+                frame: millisToFrame(landed, frameRate),
+              }),
+              'success',
+            );
           }
         });
       } finally {
@@ -798,12 +892,9 @@ const VideoSeeker = () => {
       frameRate,
       markFrameText,
       markLabel,
-      patchVideo,
-      positionExactly,
-      readPosition,
+      seekToExact,
       selectedVideo,
       send,
-      settle,
       showToast,
       t,
       waitForFrameWorker,
@@ -831,10 +922,13 @@ const VideoSeeker = () => {
       return;
     }
     const targetMs = frameToMillis(parsed, frameRate);
+    const token = ++landingTokenRef.current;
     // Queue with the other seeks so a mark clicked right after Enter cannot
     // start positioning from a playhead this seek is still moving.
-    void enqueueSeek(() => seekToPosition(targetMs));
-  }, [enqueueSeek, frameRate, frameText, seekToPosition, selectedVideo]);
+    void enqueueSeek(async () => {
+      await seekToExact(selectedVideo.key, targetMs, token);
+    });
+  }, [enqueueSeek, frameRate, frameText, seekToExact, selectedVideo]);
 
   // Keyboard transport: arrows step frames, space toggles playback, I/O marks.
   useEffect(() => {
@@ -916,6 +1010,11 @@ const VideoSeeker = () => {
     if (!selectedVideo || markingRef.current) {
       return;
     }
+    // Scrubbing owns the playhead: cancel a landing correction and pause so the
+    // absolute seeks below cannot race a playback chunk.
+    landingTokenRef.current += 1;
+    patchVideo(selectedVideo.key, { state: 'Paused' });
+    void send('Pause', { Input: selectedVideo.key });
     event.currentTarget.setPointerCapture(event.pointerId);
     const state = swipeStateRef.current;
     const base = latestPositionRef.current;
@@ -928,7 +1027,7 @@ const VideoSeeker = () => {
     swipeLastTRef.current = performance.now();
     setScrubbing(true);
     setSwipePx(0);
-  }, [selectedVideo]);
+  }, [patchVideo, selectedVideo, send]);
 
   const onSwipeMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const state = swipeStateRef.current;
@@ -956,7 +1055,14 @@ const VideoSeeker = () => {
     }
     const video = selectedVideo;
     if (video) {
-      void flushSeek(video.key, state.target);
+      // Real-time scrubbing stops at a keyframe. Land the requested frame with
+      // playback once the pointer is released, so the mark and the readout end
+      // up on the frame the user asked for.
+      pendingSeekRef.current = null;
+      const token = ++landingTokenRef.current;
+      void enqueueSeek(async () => {
+        await seekToExact(video.key, state.target, token);
+      });
     }
 
     window.setTimeout(() => {
@@ -964,7 +1070,7 @@ const VideoSeeker = () => {
         setSwipePx(0);
       }
     }, 220);
-  }, [flushSeek, selectedVideo]);
+  }, [enqueueSeek, selectedVideo, seekToExact]);
 
   useEffect(() => () => {
     if (swipeFlushTimerRef.current !== null) {
@@ -1073,6 +1179,12 @@ const VideoSeeker = () => {
                 max={duration || 1}
                 step={Math.max(1, frameMs)}
                 disabled={!duration}
+                onPointerDown={() => {
+                  // A drag owns the playhead; stop a landing correction first.
+                  landingTokenRef.current += 1;
+                  patchVideo(selectedVideo.key, { state: 'Paused' });
+                  void send('Pause', { Input: selectedVideo.key });
+                }}
                 onChange={(_event, value) => {
                   const next = value as number;
                   setDragValue(next);
@@ -1082,7 +1194,10 @@ const VideoSeeker = () => {
                   const next = value as number;
                   setDragValue(null);
                   pendingSeekRef.current = null;
-                  seekTo(next);
+                  const token = ++landingTokenRef.current;
+                  void enqueueSeek(async () => {
+                    await seekToExact(selectedVideo.key, next, token);
+                  });
                 }}
                 sx={{ mt: 1 }}
               />
@@ -1116,6 +1231,12 @@ const VideoSeeker = () => {
                   </Typography>
                 </Box>
               </Box>
+
+              {landing ? (
+                <Typography variant="caption" color="primary" sx={{ display: 'block', mt: 0.5 }}>
+                  {t('videoSeeker.landing')}
+                </Typography>
+              ) : null}
 
               <Box
                 onPointerDown={onSwipeStart}
