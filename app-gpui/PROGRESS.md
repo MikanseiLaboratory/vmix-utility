@@ -105,6 +105,19 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Settings tabs and localization (round 14)
+
+- Settings is split into General / Server / Logging / Updates tabs using
+  `TabBar`; booleans use `Switch`, and the Save action is in the page header.
+- External language packs were verified with a German `de.json`: navigation,
+  section labels and buttons switch without a rebuild; missing keys fall back
+  to English. The selector is generated from the packs.
+- Language changes also update input placeholders.
+- 920×700 layout verified: the sidebar collapses to an icon rail and the
+  Settings tabs/cards remain usable.
+- Remaining: List Manager / Multiview restyle, full i18n for secondary windows
+  and the Shortcut builder, seeker keyboard shortcuts.
+
 ## i18n and UI system (current)
 
 - i18n is key-based (English phrases are keys). `locales/en.json` and

@@ -271,5 +271,7 @@
   "Select a function to begin.": "関数を選択してください。",
   "Generate vMix HTTP API URLs and scripts for any function.": "任意の関数の vMix HTTP API URL とスクリプトを生成します。",
   "Copied to clipboard": "クリップボードにコピーしました",
-  "Select a function first.": "先に関数を選択してください。"
+  "Select a function first.": "先に関数を選択してください。",
+  "Configure appearance, server and logging.": "外観、サーバー、ログを設定します。",
+  "Default port": "既定のポート"
 }

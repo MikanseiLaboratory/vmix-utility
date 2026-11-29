@@ -1,4 +1,6 @@
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
@@ -4083,6 +4085,50 @@ impl Shell {
     }
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
+        let actions = div().child(
+            Button::new("save-settings")
+                .primary()
+                .icon(IconName::Check)
+                .label(self.tr("Save"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.save_settings(cx);
+                    cx.notify();
+                })),
+        );
+        let content: gpui_kit::AnyElement = match self.settings_tab {
+            0 => self.render_settings_general(cx).into_any_element(),
+            1 => self.render_settings_server(cx).into_any_element(),
+            2 => self.render_settings_logging(cx).into_any_element(),
+            _ => self.render_settings_updates(cx).into_any_element(),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.page_header(
+                self.nav_label(PAGE_SETTINGS),
+                self.tr("Configure appearance, server and logging."),
+                actions,
+            ))
+            .child(
+                TabBar::new("settings-tabs")
+                    .segmented()
+                    .selected_index(self.settings_tab)
+                    .on_click(cx.listener(|this, index, _, cx| {
+                        this.settings_tab = *index;
+                        cx.notify();
+                    }))
+                    .child(Tab::new().label(self.tr("General")))
+                    .child(Tab::new().label(self.tr("Server")))
+                    .child(Tab::new().label(self.tr("Logging")))
+                    .child(Tab::new().label(self.tr("Updates"))),
+            )
+            .child(content)
+    }
+
+    fn render_settings_general(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         div()
             .flex()
             .flex_col()
@@ -4090,42 +4136,19 @@ impl Shell {
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child(self.nav_label(PAGE_SETTINGS)),
-                    )
-                    .child(
-                        div()
-                            .id("save-settings")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(p.accent)
-                            .text_color(p.accent_fg)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.save_settings(cx);
-                                cx.notify();
-                            }))
-                            .child(self.tr("Save")),
-                    ),
-            )
-
-            .child(
-                div()
-                    .flex()
                     .flex_col()
                     .gap_3()
-                    .p_4()
-                    .rounded_lg()
+                    .p_5()
+                    .rounded_xl()
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border)
-                    .child(div().text_lg().child(self.tr("Appearance")))
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("Appearance")),
+                    )
                     .child(
                         div()
                             .flex()
@@ -4154,17 +4177,10 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(
-                                div()
-                                    .w(px(140.))
-                                    .text_color(p.muted_fg)
-                                    .child(self.tr("Language")),
-                            )
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Language")))
                             .child(self.language_chip("system", self.tr("System"), cx))
                             .children(self.i18n.available().into_iter().map(
-                                |(code, _, native_name)| {
-                                    self.language_chip(&code, native_name, cx)
-                                },
+                                |(code, _, native_name)| self.language_chip(&code, native_name, cx),
                             )),
                     )
                     .child(
@@ -4187,238 +4203,276 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .p_4()
-                    .rounded_lg()
+                    .p_5()
+                    .rounded_xl()
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border)
-                    .child(div().text_lg().child(self.tr("Connection defaults")))
+                    .child(
+                        div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Connection defaults")),
+                    )
                     .child(
                         div()
                             .flex()
-                            .items_center()
+                            .items_end()
                             .gap_2()
-                            .child(div().w(px(140.)).text_sm().text_color(p.muted_fg).child(self.tr("Default vMix IP")))
-                            .child(div().w(px(220.)).child(Input::new(&self.settings_ip)))
-                            .child(div().w(px(90.)).child(Input::new(&self.settings_port))),
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr("Default vMix IP")),
+                                    )
+                                    .child(div().w(px(220.)).child(Input::new(&self.settings_ip))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr("Default port")),
+                                    )
+                                    .child(div().w(px(100.)).child(Input::new(&self.settings_port))),
+                            ),
                     ),
             )
+    }
+
+    fn render_settings_server(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_5()
+            .rounded_xl()
+            .bg(p.surface)
+            .border_1()
+            .border_color(p.border)
+            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("HTTP server / Multiviewer")))
             .child(
                 div()
                     .flex()
-                    .flex_col()
+                    .items_center()
                     .gap_3()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(p.surface)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(div().text_lg().child(self.tr("HTTP server / Multiviewer")))
+                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("HTTP server")))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("HTTP server")))
-                            .child(self.bool_chip("http", "Enabled", self.settings_http_enabled, |this, cx| {
-                                this.settings_http_enabled = true;
+                        Switch::new("http-enabled")
+                            .checked(self.settings_http_enabled)
+                            .on_click(cx.listener(|this, checked, _, cx| {
+                                this.settings_http_enabled = *checked;
                                 cx.notify();
-                            }, cx))
-                            .child(self.bool_chip("http", "Disabled", !self.settings_http_enabled, |this, cx| {
-                                this.settings_http_enabled = false;
-                                cx.notify();
-                            }, cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(div().w(px(140.)).text_sm().text_color(p.muted_fg).child(self.tr("Port / Bind")))
-                            .child(div().w(px(90.)).child(Input::new(&self.settings_http_port)))
-                            .child(div().w(px(220.)).child(Input::new(&self.settings_http_bind))),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Multiviewer")))
-                            .child(self.bool_chip("multiview", "Enabled", self.settings_multiview_enabled, |this, cx| {
-                                this.settings_multiview_enabled = true;
-                                cx.notify();
-                            }, cx))
-                            .child(self.bool_chip("multiview", "Disabled", !self.settings_multiview_enabled, |this, cx| {
-                                this.settings_multiview_enabled = false;
-                                cx.notify();
-                            }, cx)),
+                            })),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(p.muted_fg)
-                            .child(self.tr("HTTP server start/stop is applied on Save.")),
+                            .child(if self.settings_http_enabled {
+                                self.tr("Enabled")
+                            } else {
+                                self.tr("Disabled")
+                            }),
                     ),
             )
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(p.surface)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(div().text_lg().child(self.tr("Logging")))
+                    .items_end()
+                    .gap_2()
                     .child(
                         div()
                             .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Logging")))
-                            .child(self.bool_chip("logging", "Enabled", self.settings_log_enabled, |this, cx| {
-                                this.settings_log_enabled = true;
-                                cx.notify();
-                            }, cx))
-                            .child(self.bool_chip("logging", "Disabled", !self.settings_log_enabled, |this, cx| {
-                                this.settings_log_enabled = false;
-                                cx.notify();
-                            }, cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Level")))
-                            .children(["error", "warn", "info", "debug", "trace"].iter().map(|level| {
-                                let selected = self.settings_log_level == *level;
-                                let level = level.to_string();
-                                let level_for_click = level.clone();
-                                div()
-                                    .id(format!("log-level-{level}"))
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(if selected { p.selection } else { p.muted_bg })
-            .border_1()
-            .border_color(if selected { p.accent } else { p.border })
-            .text_color(if selected { p.text } else { p.muted_fg })
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.settings_log_level = level_for_click.clone();
-                                        cx.notify();
-                                    }))
-                                    .child(level)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Save to file")))
-                            .child(self.bool_chip("logfile", "On", self.settings_log_file, |this, cx| {
-                                this.settings_log_file = true;
-                                cx.notify();
-                            }, cx))
-                            .child(self.bool_chip("logfile", "Off", !self.settings_log_file, |this, cx| {
-                                this.settings_log_file = false;
-                                cx.notify();
-                            }, cx))
+                            .flex_col()
+                            .gap_1()
                             .child(
                                 div()
-                                    .id("open-logs")
-                                    .px_3()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(p.muted_bg)
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.open_logs_directory();
-                                        cx.notify();
-                                    }))
-                                    .child(self.tr("Open logs directory")),
+                                    .text_xs()
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("Port / Bind")),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(div().w(px(100.)).child(Input::new(&self.settings_http_port)))
+                                    .child(div().w(px(220.)).child(Input::new(&self.settings_http_bind))),
                             ),
                     ),
             )
             .child(
                 div()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(p.surface)
-                    .border_1()
-                    .border_color(p.border)
                     .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(div().text_lg().child(self.tr("Updates")))
+                    .items_center()
+                    .gap_3()
+                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Multiviewer")))
                     .child(
-                        div()
-                            .text_sm()
-                            .text_color(p.muted_fg)
-                            .child(self.tr_args(
-                                "Current version v{version}.",
-                                &[("version", env!("CARGO_PKG_VERSION").to_string())],
-                            )),
+                        Switch::new("multiview-enabled")
+                            .checked(self.settings_multiview_enabled)
+                            .on_click(cx.listener(|this, checked, _, cx| {
+                                this.settings_multiview_enabled = *checked;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(p.muted_fg)
+                    .child(self.tr("HTTP server start/stop is applied on Save.")),
+            )
+    }
+
+    fn render_settings_logging(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_5()
+            .rounded_xl()
+            .bg(p.surface)
+            .border_1()
+            .border_color(p.border)
+            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Logging")))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Logging")))
+                    .child(
+                        Switch::new("logging-enabled")
+                            .checked(self.settings_log_enabled)
+                            .on_click(cx.listener(|this, checked, _, cx| {
+                                this.settings_log_enabled = *checked;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Level")))
+                    .children(
+                        ["error", "warn", "info", "debug", "trace"].iter().map(|level| {
+                            let selected = self.settings_log_level == *level;
+                            let level = level.to_string();
+                            let level_for_click = level.clone();
+                            Button::new(format!("settings-level-{level}"))
+                                .ghost()
+                                .toggled(selected)
+                                .label(level)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.settings_log_level = level_for_click.clone();
+                                    cx.notify();
+                                }))
+                        }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Save to file")))
+                    .child(
+                        Switch::new("logging-file")
+                            .checked(self.settings_log_file)
+                            .on_click(cx.listener(|this, checked, _, cx| {
+                                this.settings_log_file = *checked;
+                                cx.notify();
+                            })),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .id("check-updates")
-                                    .px_3()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(if self.update_checking { p.muted_bg } else { p.accent })
-                                    .text_color(if self.update_checking { p.muted_fg } else { p.accent_fg })
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if !this.update_checking {
-                                            this.check_updates();
-                                        }
-                                        cx.notify();
-                                    }))
-                                    .child(if self.update_checking { "Checking…" } else { "Check for updates" }),
-                            )
-                            .when_some(self.update_url.clone(), |this, url| {
-                                this.child(
-                                    div()
-                                        .id("open-update-release")
-                                        .px_3()
-                                        .py_1()
-                                        .rounded_md()
-                                        .bg(p.muted_bg)
-                                        .text_color(p.text)
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(move |this, _, _, _cx| {
-                                            this.open_url(&url);
-                                        }))
-                                        .child(self.tr("Open release")),
-                                )
-                            }),
-                    )
-                    .when_some(self.update_status.clone(), |this, status| {
-                        this.child(div().text_sm().text_color(p.muted_fg).child(status))
-                    })
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.muted_fg)
-                            .child(self.tr("Signed automatic installation is enabled after packaging/feed publication.")),
+                        Button::new("settings-open-logs")
+                            .ghost()
+                            .icon(IconName::FolderOpen)
+                            .label(self.tr("Open logs directory"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_logs_directory();
+                                cx.notify();
+                            })),
                     ),
             )
     }
 
+    fn render_settings_updates(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_5()
+            .rounded_xl()
+            .bg(p.surface)
+            .border_1()
+            .border_color(p.border)
+            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Updates")))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(p.muted_fg)
+                    .child(self.tr_args(
+                        "Current version v{version}.",
+                        &[("version", env!("CARGO_PKG_VERSION").to_string())],
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Button::new("check-updates")
+                            .primary()
+                            .icon(IconName::RefreshCw)
+                            .label(if self.update_checking {
+                                self.tr("Checking…")
+                            } else {
+                                self.tr("Check for updates")
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.update_checking {
+                                    this.check_updates();
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .when_some(self.update_url.clone(), |this, url| {
+                        this.child(
+                            Button::new("open-update-release")
+                                .outline()
+                                .icon(IconName::ExternalLink)
+                                .label(self.tr("Open release"))
+                                .on_click(cx.listener(move |this, _, _, _cx| {
+                                    this.open_url(&url);
+                                })),
+                        )
+                    }),
+            )
+            .when_some(self.update_status.clone(), |this, status| {
+                this.child(div().text_sm().text_color(p.muted_fg).child(status))
+            })
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(p.muted_fg)
+                    .child(self.tr(
+                        "Signed automatic installation is enabled after packaging/feed publication.",
+                    )),
+            )
+    }
     fn theme_chip(
         &self,
         label: &'static str,
