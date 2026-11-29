@@ -176,6 +176,8 @@ const VideoSeeker = () => {
   }, [videos, selectedKey]);
 
   useEffect(() => {
+    landingTokenRef.current += 1;
+    setDragValue(null);
     setSwipePx(0);
     setFrameText(null);
     setMarkFrameText(null);
@@ -738,6 +740,7 @@ const VideoSeeker = () => {
         return;
       }
       landingTokenRef.current += 1;
+      setDragValue(null);
       if (Math.abs(deltaMs) <= frameMs * 3) {
         stepFrames(Math.max(1, Math.abs(Math.round(deltaMs / frameMs))) * Math.sign(deltaMs));
         return;
@@ -759,6 +762,7 @@ const VideoSeeker = () => {
       return;
     }
     landingTokenRef.current += 1;
+    setDragValue(null);
     const nextState = video.state === 'Running' ? 'Paused' : 'Running';
     patchVideo(video.key, { state: nextState });
     void send(nextState === 'Paused' ? 'Pause' : 'Play', { Input: video.key });
@@ -769,6 +773,7 @@ const VideoSeeker = () => {
       return;
     }
     landingTokenRef.current += 1;
+    setDragValue(null);
     pendingFramesRef.current = 0;
     latestPositionRef.current = 0;
     patchVideo(video.key, { position_ms: 0 });
@@ -805,6 +810,7 @@ const VideoSeeker = () => {
         // moving playhead.
         await waitForFrameWorker();
         await waitForLanding();
+        setDragValue(null);
         const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: video.key });
         if (ok) {
           showToast(
@@ -852,6 +858,7 @@ const VideoSeeker = () => {
       pendingFramesRef.current = 0;
       pendingSeekRef.current = null;
       const token = ++landingTokenRef.current;
+      setDragValue(targetMs);
       try {
         await waitForFrameWorker();
         await enqueueSeek(async () => {
@@ -893,6 +900,9 @@ const VideoSeeker = () => {
       } finally {
         markingRef.current = false;
         setMarking(false);
+        if (token === landingTokenRef.current) {
+          setDragValue(null);
+        }
       }
     },
     [
@@ -932,10 +942,17 @@ const VideoSeeker = () => {
     }
     const targetMs = frameToMillis(parsed, frameRate);
     const token = ++landingTokenRef.current;
+    setDragValue(targetMs);
     // Queue with the other seeks so a mark clicked right after Enter cannot
     // start positioning from a playhead this seek is still moving.
     void enqueueSeek(async () => {
-      await seekToExact(selectedVideo.key, targetMs, token);
+      try {
+        await seekToExact(selectedVideo.key, targetMs, token);
+      } finally {
+        if (token === landingTokenRef.current) {
+          setDragValue(null);
+        }
+      }
     });
   }, [enqueueSeek, frameRate, frameText, seekToExact, selectedVideo]);
 
@@ -999,6 +1016,10 @@ const VideoSeeker = () => {
           Math.min(video.duration_ms, state.basePos + frames * frameMs),
         ),
       );
+      // Pin the readout to the drag target. Without this, every poll replaces
+      // it with the keyframe vMix actually reached and the frame number runs
+      // back and forth while the pointer keeps moving.
+      setDragValue(state.target);
 
       // Batch: show the new position at once, but send at most every
       // SWIPE_FLUSH_MS so a long drag does not flood vMix.
@@ -1032,6 +1053,7 @@ const VideoSeeker = () => {
     state.active = true;
     state.basePos = base;
     state.target = base;
+    setDragValue(base);
     swipeLastXRef.current = event.clientX;
     swipeLastTRef.current = performance.now();
     setScrubbing(true);
@@ -1071,7 +1093,12 @@ const VideoSeeker = () => {
       const token = ++landingTokenRef.current;
       void enqueueSeek(async () => {
         await seekToExact(video.key, state.target, token);
+        if (token === landingTokenRef.current) {
+          setDragValue(null);
+        }
       });
+    } else {
+      setDragValue(null);
     }
 
     window.setTimeout(() => {
@@ -1201,11 +1228,13 @@ const VideoSeeker = () => {
                 }}
                 onChangeCommitted={(_event, value) => {
                   const next = value as number;
-                  setDragValue(null);
                   pendingSeekRef.current = null;
                   const token = ++landingTokenRef.current;
                   void enqueueSeek(async () => {
                     await seekToExact(selectedVideo.key, next, token);
+                    if (token === landingTokenRef.current) {
+                      setDragValue(null);
+                    }
                   });
                 }}
                 sx={{ mt: 1 }}
