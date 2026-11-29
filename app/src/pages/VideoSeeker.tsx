@@ -831,8 +831,10 @@ const VideoSeeker = () => {
       return;
     }
     const targetMs = frameToMillis(parsed, frameRate);
-    void seekToPosition(targetMs);
-  }, [frameRate, frameText, seekToPosition, selectedVideo]);
+    // Queue with the other seeks so a mark clicked right after Enter cannot
+    // start positioning from a playhead this seek is still moving.
+    void enqueueSeek(() => seekToPosition(targetMs));
+  }, [enqueueSeek, frameRate, frameText, seekToPosition, selectedVideo]);
 
   // Keyboard transport: arrows step frames, space toggles playback, I/O marks.
   useEffect(() => {
