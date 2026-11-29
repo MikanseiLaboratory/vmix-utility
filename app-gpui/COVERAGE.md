@@ -19,7 +19,7 @@
 ## Summary
 
 - **v2 feature inventory: 100% mapped.** All 33 Tauri commands, 10 navigation pages, 2 secondary windows, 5 Tauri plugins, the tray, the HTTP/WebSocket server, settings, updater, and packaging are listed below.
-- **GPUI implementation: POC only.** `app-gpui` currently provides a navigation shell and the visual direction, and it **builds and runs on Windows 11** (verified 2026-11-30, gpui 0.2.2). No vMix connection, page behavior, tray, updater or packaging has been ported yet.
+- **GPUI implementation: substantial port in progress.** Shell, connections, inputs, video lists, seeker, blank, shortcuts, logs, settings, about, multiview, HTTP/WS, Windows tray and two secondary windows are implemented. Remaining: signed update install, installer validation, full i18n, cross-platform tray, final parity audit.
 - **Do not treat this matrix as "done".** It is the checklist that defines v3.0 parity.
 
 | Area | v2 items | Mapped | Implemented in GPUI |
@@ -48,7 +48,7 @@
 | Blank Generator | 🚧 Black/Transparent bulk AddInput; creation QA pending |
 | Shortcut Generator | 🚧 795-function catalog, parameter builder, URL/Script, copy, Tally; batch mode pending |
 | Other pages | ⬜ Placeholder |
-| Tray / HTTP server / updater / packaging | 🚧 Tray (Windows) and HTTP done; updater/packaging pending |
+| Tray / HTTP server / updater / packaging | 🚧 Tray (Windows), HTTP and update check done; signed install/installer validation pending |
 
 Verified against vMix 30.0.0.25 Pro on 127.0.0.1:8088.
 
@@ -100,9 +100,9 @@ All commands are currently Tauri `#[tauri::command]`; v3 replaces the IPC bounda
 | `open_list_manager_window` | Window | GPUI `open_window` | 未着手 |
 | `open_video_list_window` | Window | GPUI `open_window` | 未着手 |
 | `get_video_list_windows_diagnostic` | Window | GPUI window registry / diagnostics | 未着手 |
-| `check_for_updates` | Update | `gpui-auto-update` / custom updater | 未着手 |
-| `get_update_info` | Update | Updater state | 未着手 |
-| `install_update` | Update | Updater backend | 未着手 |
+| `check_for_updates` | Update | `core::updater::check` (GitHub latest) | 実装済み（確認のみ） |
+| `get_update_info` | Update | `UpdateInfo` stored in Settings | 実装済み |
+| `install_update` | Update | Signed package + feed | 未着手 |
 | `get_network_interfaces_command` | Network | Core network scanner | 未着手 |
 | `scan_network_for_vmix_command` | Network | Core network scanner | 未着手 |
 | `should_show_donation_prompt` | Donation | Core config | 未着手 |
@@ -114,7 +114,7 @@ All commands are currently Tauri `#[tauri::command]`; v3 replaces the IPC bounda
 
 | v2 feature | v2 implementation | v3 replacement | Status |
 | --- | --- | --- | --- |
-| Auto-update | `tauri-plugin-updater` + `latest.json` | `gpui-auto-update` or a signed native feed; v2→v3 bridge | 置換予定 |
+| Auto-update | `tauri-plugin-updater` + `latest.json` | GitHub latest check + Open release; signed install/feed pending | 確認実装済み |
 | Open URL/file | `tauri-plugin-opener` | `open` / `opener` crate | 置換予定 |
 | Native dialogs | `tauri-plugin-dialog` | `rfd` | 置換予定 |
 | Single instance | `tauri-plugin-single-instance` (focus existing) | `single-instance` crate + GPUI focus | 置換予定 |
@@ -162,7 +162,7 @@ The Multiview browser UI and the WebSocket contract are **not** ported to GPUI; 
 | Linux | AppImage / deb / rpm + `.sig` | AppImage / deb / rpm |
 | Updater feed | `latest.json` (Tauri minisign) | v3 signed feed (`gpui-auto-update`) + v2-compatible bridge |
 | v2 → v3 update | Tauri updater only understands its own artifacts | Add a v2.5.x transitional "download/run v3 installer" updater, or make v3 artifacts Tauri-updater compatible |
-| CI | `test-build.yml` (matrix) + `release.yml` (tag) | Add GPUI build/check job; release matrix for v3 |
+| CI | `test-build.yml` (matrix) + `release.yml` (tag) | `gpui-ci.yml` + `gpui-release.yml` (Windows NSIS) | 実装済み（Windows） |
 | Discord notify | `discord-notify.yml` | Keep |
 
 ## 7. Non-functional coverage

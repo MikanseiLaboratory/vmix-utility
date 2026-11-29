@@ -14,6 +14,7 @@ use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use vmix_utility_core::logging::{snapshot, LogLine};
 use vmix_utility_core::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_FRAME_RATE};
+use vmix_utility_core::updater::UpdateInfo;
 use vmix_utility_core::service::MarkResult;
 use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
 use vmix_utility_core::types::{
@@ -120,6 +121,7 @@ pub(crate) enum AppEvent {
     Marked(Result<MarkResult, String>),
     ShowWindow,
     QuitApp,
+    UpdateChecked(Result<UpdateInfo, String>),
     Toast(String),
     Error(String),
 }
@@ -529,6 +531,9 @@ struct Shell {
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
     shortcut_batch: bool,
+    update_checking: bool,
+    update_status: Option<String>,
+    update_url: Option<String>,
     marking: bool,
     toast: Option<String>,
     settings_ip: Entity<InputState>,
@@ -696,6 +701,15 @@ impl Shell {
             let _ = iface_tx.send(AppEvent::Interfaces(interfaces));
         });
 
+        let update_runtime = Arc::clone(&runtime);
+        let update_tx = tx.clone();
+        update_runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            let result =
+                vmix_utility_core::updater::check(env!("CARGO_PKG_VERSION")).await;
+            let _ = update_tx.send(AppEvent::UpdateChecked(result));
+        });
+
         #[cfg(target_os = "windows")]
         let has_tray = tray_win::available();
         #[cfg(not(target_os = "windows"))]
@@ -749,6 +763,9 @@ impl Shell {
             selected_shortcut: None,
             shortcut_params: Vec::new(),
             shortcut_batch: false,
+            update_checking: false,
+            update_status: None,
+            update_url: None,
             marking: false,
             toast: None,
             settings_ip,
@@ -904,6 +921,24 @@ impl Shell {
             }
             AppEvent::ShowWindow => focus_existing_window(),
             AppEvent::QuitApp => {}
+            AppEvent::UpdateChecked(result) => {
+                self.update_checking = false;
+                match result {
+                    Ok(info) => {
+                        if info.available {
+                            self.update_status = Some(format!("v{} が利用可能です。", info.latest));
+                            self.update_url = Some(info.url);
+                        } else {
+                            self.update_status = Some(format!("最新版です（v{}）。", info.current));
+                            self.update_url = None;
+                        }
+                    }
+                    Err(error) => {
+                        self.update_status = Some(format!("確認に失敗しました: {error}"));
+                        self.update_url = None;
+                    }
+                }
+            }
             AppEvent::Toast(message) => {
                 self.blank_generating = false;
                 self.toast = Some(message);
@@ -2185,6 +2220,18 @@ impl Shell {
                             }),
                     ),
             )
+    }
+
+    fn check_updates(&mut self) {
+        self.update_checking = true;
+        self.update_status = Some("確認中…".to_string());
+        self.update_url = None;
+        let runtime = Arc::clone(&self.runtime);
+        let tx = self.tx.clone();
+        runtime.spawn(async move {
+            let result = vmix_utility_core::updater::check(env!("CARGO_PKG_VERSION")).await;
+            let _ = tx.send(AppEvent::UpdateChecked(result));
+        });
     }
 
     fn select_nav(&mut self, index: usize) {
@@ -3955,7 +4002,55 @@ impl Shell {
                         div()
                             .text_sm()
                             .text_color(p.muted_fg)
-                            .child("自動更新は v3 updater（署名付きフィード）の実装後に有効化します。"),
+                            .child(format!("現在のバージョン v{}", env!("CARGO_PKG_VERSION"))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("check-updates")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if self.update_checking { p.muted_bg } else { p.accent })
+                                    .text_color(if self.update_checking { p.muted_fg } else { p.accent_fg })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.update_checking {
+                                            this.check_updates();
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if self.update_checking { "Checking…" } else { "Check for updates" }),
+                            )
+                            .when_some(self.update_url.clone(), |this, url| {
+                                this.child(
+                                    div()
+                                        .id("open-update-release")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, _cx| {
+                                            this.open_url(&url);
+                                        }))
+                                        .child("Open release"),
+                                )
+                            }),
+                    )
+                    .when_some(self.update_status.clone(), |this, status| {
+                        this.child(div().text_sm().text_color(p.muted_fg).child(status))
+                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(p.muted_fg)
+                            .child("署名付き自動インストールはパッケージング/フィード公開後に有効化します。"),
                     ),
             )
     }

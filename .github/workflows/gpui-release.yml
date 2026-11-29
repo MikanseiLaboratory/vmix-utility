@@ -1,0 +1,52 @@
+name: GPUI Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. gpui-v3.0.0'
+        required: true
+        type: string
+  push:
+    tags:
+      - 'gpui-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app-gpui
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: Build installer
+        working-directory: app-gpui
+        run: cargo packager --release --formats nsis --out-dir dist
+      - name: Package portable build
+        working-directory: app-gpui
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/vmix-utility-gpui.exe -DestinationPath dist/vmix-utility-3.0.0-windows-x64-portable.zip -Force
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vmix-utility-gpui-windows
+          path: app-gpui/dist/**
+          if-no-files-found: error
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: vmix-utility ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: app-gpui/dist/**
