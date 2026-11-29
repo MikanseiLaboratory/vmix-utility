@@ -22,7 +22,7 @@ links and full license text.
 | Tray / close-to-tray | 2 | Windows | macOS/Linux |
 | HTTP/WS + Multiview | 1 | 1 | — |
 | Settings / config / i18n | 4 groups | 4 | — |
-| Packaging / CI | 5 | Windows NSIS + CI/release | macOS/Linux, signing |
+| Packaging / CI | 5 | Windows NSIS; CI builds all three OSes | macOS/Linux packaging, signing |
 | Desktop UX | — | Glass-like elevated surfaces, icon rail | native Mica unavailable |
 
 ## 1. Pages
@@ -115,8 +115,8 @@ actions.
 | Platform | Status |
 | --- | --- |
 | Windows | NSIS installer built locally (`cargo-packager 0.11.8`), `gpui-ci.yml`, `gpui-release.yml` |
-| macOS | Not yet |
-| Linux | Not yet |
+| macOS | `cargo build` green in CI; runtime tray/packaging pending |
+| Linux | `cargo build` green in CI (X11/Wayland deps); runtime tray/packaging pending |
 
 - Installer is unsigned.
 - `install_update` downloads and opens the installer; it does not silently

@@ -105,6 +105,16 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Cross-platform CI build (round 23)
+
+- Added macOS and Linux jobs to `gpui-ci.yml`; Linux installs the X11/Wayland/
+  xkbcommon/font/vulkan development packages.
+- Initial Linux link failed on `-lxkbcommon-x11`; adding
+  `libxkbcommon-x11-dev` made all three jobs green.
+- Windows: core tests + build; macOS: build; Linux: build. This verifies the
+  shared GPUI code compiles cross-platform, not runtime behavior.
+- Remaining: macOS/Linux tray + packaging, signed feed, final runtime QA.
+
 ## Seeker keyboard shortcuts (round 22)
 
 - The Video Seeker page is a focusable key target (focus on nav entry/click).
