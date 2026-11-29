@@ -105,6 +105,19 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Native dialog and credits (round 16)
+
+- Logs now has Export logs using a native `rfd` save dialog. The dialog runs on a
+  worker thread and delivers the chosen path through the app event channel, so
+  GPUI's main-thread borrow is not re-entered (verified: the app stays alive
+  while the dialog is open).
+- About now includes the v2 Developer-page content: special thanks (FlowingSPDG,
+  Guleruun), project/repository links, license summary, full LICENSE text in a
+  scroll area and a GitHub license link.
+- `rfd` added to the app dependency; Windows native dialog verified.
+- Remaining: automatic update install, cross-platform tray, live secondary
+  windows, seeker keyboard shortcuts, Glass/Mica, parity audit and PR.
+
 ## List, Multiview and window i18n (round 15)
 
 - List Manager: shared page header, list cards with icon/meta, selected item

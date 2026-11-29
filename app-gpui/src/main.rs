@@ -108,6 +108,10 @@ pub(crate) enum AppEvent {
     ShowWindow,
     QuitApp,
     UpdateChecked(Result<UpdateInfo, String>),
+    ExportLogs {
+        path: Option<std::path::PathBuf>,
+        text: String,
+    },
     Toast(String),
     Error(String),
 }
@@ -934,6 +938,22 @@ impl Shell {
             }
             AppEvent::ShowWindow => focus_existing_window(),
             AppEvent::QuitApp => {}
+            AppEvent::ExportLogs { path, text } => {
+                if let Some(path) = path {
+                    match std::fs::write(&path, text) {
+                        Ok(()) => {
+                            self.toast = Some(self.tr("Logs exported"));
+                            self.error = None;
+                        }
+                        Err(error) => {
+                            self.error = Some(self.tr_args(
+                                "Log export failed: {error}",
+                                &[("error", error.to_string())],
+                            ));
+                        }
+                    }
+                }
+            }
             AppEvent::UpdateChecked(result) => {
                 self.update_checking = false;
                 match result {
@@ -4835,6 +4855,128 @@ impl Shell {
                             .child(self.tr("See the LICENSE in the repository for details.")),
                     ),
             )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_xl()
+                    .bg(p.surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("Special thanks")),
+                    )
+                    .children([
+                        (
+                            "Shugo \"FlowingSPDG\" Kawamura",
+                            self.tr("Original author and maintainer."),
+                            "https://github.com/FlowingSPDG",
+                        ),
+                        (
+                            "Guleruun",
+                            self.tr("UI and UX support."),
+                            "https://x.com/guleruun",
+                        ),
+                    ]
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (name, description, url))| {
+                        let url = url.to_string();
+                        div()
+                            .id(format!("thanks-{index}"))
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(p.muted_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_url(&url);
+                                cx.notify();
+                            }))
+                            .child(
+                                Icon::new(IconName::Code)
+                                    .size(px(16.))
+                                    .text_color(p.muted_fg),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .child(div().text_sm().child(*name))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(description.clone()),
+                                    ),
+                            )
+                            .child(
+                                Icon::new(IconName::ExternalLink)
+                                    .size(px(14.))
+                                    .text_color(p.muted_fg),
+                            )
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded_xl()
+                    .bg(p.surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(self.tr("License")),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("open-license")
+                                    .ghost()
+                                    .icon(IconName::ExternalLink)
+                                    .label(self.tr("View license on GitHub"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_url(
+                                            "https://github.com/MikanseiLaboratory/vmix-utility/blob/master/LICENSE",
+                                        );
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("license-scroll")
+                            .h(px(220.))
+                            .overflow_y_scroll()
+                            .p_3()
+                            .rounded_md()
+                            .bg(p.background)
+                            .border_1()
+                            .border_color(p.border)
+                            .font_family("Consolas")
+                            .text_xs()
+                            .text_color(p.muted_fg)
+                            .child(include_str!("../../LICENSE")),
+                    ),
+            )
     }
 
     fn render_donation_modal(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -5251,10 +5393,31 @@ impl Shell {
             })
             .collect::<Vec<_>>()
             .join("\n");
+        let export_text = copy_text.clone();
         let actions = div()
             .flex()
             .items_center()
             .gap_2()
+            .child(
+                Button::new("export-logs")
+                    .outline()
+                    .icon(IconName::Download)
+                    .label(self.tr("Export logs"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let text = export_text.clone();
+                        let tx = this.tx.clone();
+                        let title = this.tr("Save log file");
+                        std::thread::spawn(move || {
+                            let path = rfd::FileDialog::new()
+                                .set_title(title)
+                                .set_file_name("vmix-utility-logs.txt")
+                                .add_filter("Text", &["txt", "log"])
+                                .save_file();
+                            let _ = tx.send(AppEvent::ExportLogs { path, text });
+                        });
+                        cx.notify();
+                    })),
+            )
             .child(
                 Button::new("copy-logs")
                     .outline()

@@ -290,5 +290,13 @@
   "{host}:{port} · {count} VideoLists": "{host}:{port} · {count} リスト",
   "Parameters: {list}": "パラメーター: {list}",
   "Replace each input key": "各入力の Input を差し替えて生成",
-  "This page is not implemented yet.": "この画面はまだ実装されていません。"
+  "This page is not implemented yet.": "この画面はまだ実装されていません。",
+  "Export logs": "ログを書き出す",
+  "Logs exported": "ログを書き出しました",
+  "Log export failed: {error}": "ログの書き出しに失敗しました: {error}",
+  "Save log file": "ログファイルを保存",
+  "Special thanks": "スペシャルサンクス",
+  "Original author and maintainer.": "原作者・メンテナー。",
+  "UI and UX support.": "UI/UX を支援。",
+  "View license on GitHub": "GitHub でライセンスを見る"
 }
