@@ -124,6 +124,371 @@ pub(crate) enum AppEvent {
     Error(String),
 }
 
+struct ListWindow {
+    core: Arc<Core>,
+    runtime: Arc<tokio::runtime::Runtime>,
+    host: String,
+    port: u16,
+    list: VmixVideoListInput,
+    selected: Option<usize>,
+    message: Option<String>,
+}
+
+impl ListWindow {
+    fn select_item(&mut self, index: usize) {
+        let Some(item) = self.list.items.get(index).cloned() else {
+            return;
+        };
+        if !item.enabled {
+            self.message = Some(format!("{} is disabled", item.title));
+            return;
+        }
+        self.selected = Some(index);
+        self.message = Some(format!("Selected {}", item.title));
+        let core = Arc::clone(&self.core);
+        let host = self.host.clone();
+        let port = self.port;
+        let list_number = self.list.number;
+        self.runtime.spawn(async move {
+            let _ = core
+                .connections
+                .select_video_list_item(&host, Some(port), list_number, index as i32)
+                .await;
+        });
+    }
+}
+
+impl Render for ListWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        let selected_index = self.selected.or_else(|| {
+            self.list
+                .selected_index
+                .map(|value| value.max(0) as usize)
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(p.background)
+            .text_color(p.text)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child(self.list.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(format!(
+                                "{}:{}  /  {} items",
+                                self.host,
+                                self.port,
+                                self.list.items.len()
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .id("list-window-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .children(self.list.items.iter().enumerate().map(|(index, item)| {
+                        let selected = selected_index == Some(index);
+                        let enabled = item.enabled;
+                        div()
+                            .id(format!("list-window-item-{index}"))
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_4()
+                            .py_2()
+                            .border_1()
+                            .border_color(p.border)
+                            .bg(if selected {
+                                p.success.alpha(0.12)
+                            } else if enabled {
+                                p.surface
+                            } else {
+                                p.muted_bg
+                            })
+                            .child(
+                                div()
+                                    .w(px(36.))
+                                    .text_sm()
+                                    .text_color(p.muted_fg)
+                                    .child(format!("{}", index + 1)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_sm()
+                                    .text_color(if enabled { p.text } else { p.muted_fg })
+                                    .child(item.title.clone()),
+                            )
+                            .when(selected, |this| {
+                                this.child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_full()
+                                        .bg(p.success.alpha(0.15))
+                                        .text_xs()
+                                        .text_color(p.success)
+                                        .child("Selected"),
+                                )
+                            })
+                            .when(!enabled, |this| {
+                                this.child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_full()
+                                        .bg(p.danger.alpha(0.12))
+                                        .text_xs()
+                                        .text_color(p.danger)
+                                        .child("Disabled"),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id(format!("list-window-select-{index}"))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if enabled { p.accent } else { p.muted_bg })
+                                    .text_color(if enabled { p.accent_fg } else { p.muted_fg })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.select_item(index);
+                                        cx.notify();
+                                    }))
+                                    .child("Select"),
+                            )
+                    })),
+            )
+            .child(
+                div()
+                    .px_4()
+                    .py_2()
+                    .border_1()
+                    .border_color(p.border)
+                    .text_sm()
+                    .text_color(p.muted_fg)
+                    .child(
+                        self.message
+                            .clone()
+                            .unwrap_or_else(|| "Select an item to update vMix.".to_string()),
+                    ),
+            )
+    }
+}
+
+struct ListsWindow {
+    core: Arc<Core>,
+    runtime: Arc<tokio::runtime::Runtime>,
+    host: String,
+    port: u16,
+    lists: Vec<VmixVideoListInput>,
+    message: Option<String>,
+}
+
+impl ListsWindow {
+    fn select_item(&mut self, list_number: i32, index: usize) {
+        let Some((enabled, title)) = self
+            .lists
+            .iter()
+            .find(|list| list.number == list_number)
+            .and_then(|list| list.items.get(index))
+            .map(|item| (item.enabled, item.title.clone()))
+        else {
+            return;
+        };
+        if !enabled {
+            self.message = Some(format!("{title} is disabled"));
+            return;
+        }
+        if let Some(list) = self
+            .lists
+            .iter_mut()
+            .find(|list| list.number == list_number)
+        {
+            list.selected_index = Some(index as i32);
+            for (other_index, item) in list.items.iter_mut().enumerate() {
+                item.selected = other_index == index;
+            }
+        }
+        self.message = Some(format!("Selected {title}"));
+        let core = Arc::clone(&self.core);
+        let host = self.host.clone();
+        let port = self.port;
+        self.runtime.spawn(async move {
+            let _ = core
+                .connections
+                .select_video_list_item(&host, Some(port), list_number, index as i32)
+                .await;
+        });
+    }
+}
+
+impl Render for ListsWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(p.background)
+            .text_color(p.text)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child("List Manager"),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(format!(
+                                "{}:{}  /  {} VideoLists",
+                                self.host,
+                                self.port,
+                                self.lists.len()
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .id("lists-window-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .when(self.lists.is_empty(), |this| {
+                        this.child(
+                            div()
+                                .text_sm()
+                                .text_color(p.muted_fg)
+                                .child("VideoList が見つかりません。"),
+                        )
+                    })
+                    .children(self.lists.iter().enumerate().map(|(list_index, list)| {
+                        let list_number = list.number;
+                        let selected_index = list.selected_index;
+                        let items = list.items.clone();
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_3()
+                            .rounded_lg()
+                            .bg(p.surface)
+                            .border_1()
+                            .border_color(p.border)
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .child(list.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(format!(
+                                                "#{} / {} items / selected {}",
+                                                list.number,
+                                                list.items.len(),
+                                                selected_index.map(|value| value + 1).unwrap_or(0)
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .children(items.iter().enumerate().map(|(item_index, item)| {
+                                        let selected = item.selected
+                                            || selected_index == Some(item_index as i32);
+                                        let enabled = item.enabled;
+                                        div()
+                                            .id(format!("lists-window-item-{list_index}-{item_index}"))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .bg(if selected {
+                                                p.success.alpha(0.15)
+                                            } else if enabled {
+                                                p.muted_bg
+                                            } else {
+                                                p.danger.alpha(0.1)
+                                            })
+                                            .text_sm()
+                                            .text_color(if !enabled {
+                                                p.muted_fg
+                                            } else if selected {
+                                                p.success
+                                            } else {
+                                                p.text
+                                            })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.select_item(list_number, item_index);
+                                                cx.notify();
+                                            }))
+                                            .child(format!("{}. {}", item_index + 1, item.title))
+                                    })),
+                            )
+                    })),
+            )
+            .child(
+                div()
+                    .px_4()
+                    .py_2()
+                    .border_1()
+                    .border_color(p.border)
+                    .text_sm()
+                    .text_color(p.muted_fg)
+                    .child(
+                        self.message
+                            .clone()
+                            .unwrap_or_else(|| "項目を選択すると vMix に反映されます。".to_string()),
+                    ),
+            )
+    }
+}
+
 struct Shell {
     core: Arc<Core>,
     runtime: Arc<tokio::runtime::Runtime>,
@@ -551,6 +916,77 @@ impl Shell {
                 self.blank_generating = false;
                 self.error = Some(error);
             }
+        }
+    }
+
+    fn open_list_window(&mut self, list: VmixVideoListInput, cx: &mut Context<Self>) {
+        let (host, port) = self.shortcut_endpoint();
+        let core = Arc::clone(&self.core);
+        let runtime = Arc::clone(&self.runtime);
+        let title = list.title.clone();
+        let result = gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(820.), px(620.)),
+                    cx,
+                ))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(format!("VideoList - {title}").into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            cx,
+            move |_window, cx| {
+                cx.new(|_| ListWindow {
+                    core,
+                    runtime,
+                    host,
+                    port,
+                    list,
+                    selected: None,
+                    message: None,
+                })
+            },
+        );
+        if let Err(error) = result {
+            self.error = Some(format!("Could not open VideoList window: {error}"));
+        }
+    }
+
+    fn open_lists_window(&mut self, cx: &mut Context<Self>) {
+        let (host, port) = self.shortcut_endpoint();
+        let core = Arc::clone(&self.core);
+        let runtime = Arc::clone(&self.runtime);
+        let lists = self.video_lists.clone();
+        let result = gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(900.), px(700.)),
+                    cx,
+                ))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("List Manager".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            cx,
+            move |_window, cx| {
+                cx.new(|_| ListsWindow {
+                    core,
+                    runtime,
+                    host,
+                    port,
+                    lists,
+                    message: None,
+                })
+            },
+        );
+        if let Err(error) = result {
+            self.error = Some(format!("Could not open List Manager window: {error}"));
         }
     }
 
@@ -2454,6 +2890,21 @@ impl Shell {
                                 cx.notify();
                             }))
                             .child("Refresh"),
+                    )
+                    .child(
+                        div()
+                            .id("open-list-manager-window")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(p.muted_bg)
+                            .text_color(p.text)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_lists_window(cx);
+                                cx.notify();
+                            }))
+                            .child("Open window"),
                     ),
             )
             .child(
@@ -2473,8 +2924,9 @@ impl Shell {
                     this.child(div().text_color(p.muted_fg).child("VideoList が見つかりません。"))
                 },
             )
-            .children(self.video_lists.iter().map(|list| {
+            .children(self.video_lists.iter().enumerate().map(|(list_index, list)| {
                 let row_host = host.clone();
+                let popout_list = list.clone();
                 let row_port = port;
                 let list_number = list.number;
                 let selected_index = list.selected_index;
@@ -2510,6 +2962,22 @@ impl Shell {
                                         list.items.len(),
                                         selected_index.map(|index| index + 1).unwrap_or(0)
                                     )),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .id(format!("popout-list-{list_index}"))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(p.muted_bg)
+                                    .text_color(p.text)
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_list_window(popout_list.clone(), cx);
+                                        cx.notify();
+                                    }))
+                                    .child("Pop out"),
                             ),
                     )
                     .when(items.is_empty(), |this| {

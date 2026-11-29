@@ -105,6 +105,17 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Secondary windows (round 12)
+
+- Added a `VideoList` popout window (820×620) from each list on List Manager.
+- Added a `List Manager` window (900×700) showing every VideoList and item.
+- Item selection calls `SelectIndex` on the live connection, updates the window's
+  selected/disabled state and reports the selected file in the footer.
+- Verified both windows and selecting item 1 of VideoList #35; the main page
+  refreshed to selected 1.
+- Windows use snapshots at open time; live refresh, window reuse/focus and
+  per-window subscriptions remain.
+
 ## Shortcut Generator (round 9)
 
 - Loaded all 795 shortcuts from the v2 JSON catalog; searchable function list

@@ -48,7 +48,7 @@
 | Blank Generator | 🚧 Black/Transparent bulk AddInput; creation QA pending |
 | Shortcut Generator | 🚧 795-function catalog, parameter builder, URL/Script, copy, Tally; batch mode pending |
 | Other pages | ⬜ Placeholder |
-| Tray / HTTP server / updater / packaging | ⬜ Not started |
+| Tray / HTTP server / updater / packaging | 🚧 Tray (Windows) and HTTP done; updater/packaging pending |
 
 Verified against vMix 30.0.0.25 Pro on 127.0.0.1:8088.
 
@@ -121,7 +121,9 @@ All commands are currently Tauri `#[tauri::command]`; v3 replaces the IPC bounda
 | Browser defaults | `tauri-plugin-prevent-default` | Drop (no webview) | 廃止 |
 | Tray menu | Tauri `TrayIconBuilder` (Show / Check Update / Quit) | `gpui-tray` (Windows Shell_NotifyIcon, macOS AppKit, Linux SNI) | 置換予定 |
 | Close to tray | `WindowEvent::CloseRequested` hides window | Win32 hide + tray restore (Windows) | 実装済み（Windows） |
-| Multi-window | Webview windows: main / list manager / video lists | GPUI `open_window` + shared entities | 未着手 |
+| VideoList popout | Tauri `open_video_list_window` | GPUI secondary window | 実装済み（スナップショット） |
+| List Manager popout | Tauri `open_list_manager_window` | GPUI secondary window | 実装済み（スナップショット） |
+| Multi-window | Webview windows: main / list manager / video lists | GPUI `open_window`: List Manager + VideoList windows | 実装済み（スナップショット、更新は次段階） |
 | Window/state events | Tauri `emit` / `listen` | GPUI entities + channels | 未着手 |
 
 ## 4. HTTP / WebSocket server (kept)
