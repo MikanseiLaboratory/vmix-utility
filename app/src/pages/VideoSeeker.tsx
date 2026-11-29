@@ -53,6 +53,7 @@ const EXACT_SEEK_MAX_ATTEMPTS = 10;
 // vMix applies SetRate asynchronously; give it a moment before Play so a
 // chunk does not start at the previous rate and overshoot.
 const EXACT_SEEK_RATE_SETTLE_MS = 120;
+const EXACT_SEEK_SETTLE_MS = 120;
 const EXACT_SEEK_STATE_HOLD_MS = 4500;
 // Fixed width keeps the transport buttons from shifting when labels change.
 const PLAY_BUTTON_MIN_WIDTH = 112;
@@ -633,6 +634,9 @@ const VideoSeeker = () => {
       const deadline = Date.now() + EXACT_SEEK_BUDGET_MS;
       const holdUntil = Date.now() + EXACT_SEEK_STATE_HOLD_MS;
       const cancelled = () => token !== landingTokenRef.current;
+      // Keep the last chunk rate: SetRate is asynchronous, so it only needs a
+      // settle when the rate actually changes.
+      let currentRate = 1;
 
       // Stop playback so the playhead cannot move between readback and pause.
       busyKeyRef.current = videoKey;
@@ -677,13 +681,15 @@ const VideoSeeker = () => {
             if (!chunk) {
               break;
             }
-            await send('SetRate', { Input: videoKey, Value: String(chunk.rate) });
-            await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_RATE_SETTLE_MS));
+            if (chunk.rate !== currentRate) {
+              await send('SetRate', { Input: videoKey, Value: String(chunk.rate) });
+              await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_RATE_SETTLE_MS));
+              currentRate = chunk.rate;
+            }
             await send('Play', { Input: videoKey });
             await new Promise((resolve) => setTimeout(resolve, chunk.holdMs));
             await send('Pause', { Input: videoKey });
-            await send('SetRate', { Input: videoKey, Value: '1' });
-            await settle();
+            await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_SETTLE_MS));
           }
           if (cancelled()) {
             return latestPositionRef.current;
@@ -702,6 +708,9 @@ const VideoSeeker = () => {
         patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
         return actual;
       } finally {
+        if (currentRate !== 1) {
+          await send('SetRate', { Input: videoKey, Value: '1' });
+        }
         busyKeyRef.current = null;
         landingCountRef.current = Math.max(0, landingCountRef.current - 1);
         if (landingCountRef.current === 0) {
