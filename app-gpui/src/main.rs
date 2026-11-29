@@ -21,6 +21,8 @@ use vmix_utility_core::types::{
     VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
 };
 use vmix_utility_core::Core;
+#[cfg(target_os = "windows")]
+mod tray_win;
 mod design;
 use design::{palette, Palette};
 
@@ -99,7 +101,7 @@ const REFRESH_OPTIONS: [(u64, &str); 5] = [
     (3000, "3s"),
 ];
 
-enum AppEvent {
+pub(crate) enum AppEvent {
     Statuses(Vec<VmixConnection>),
     Connected(Result<VmixConnection, String>),
     Disconnected(Result<(), String>),
@@ -116,6 +118,8 @@ enum AppEvent {
     Runtime(Result<VmixRuntimeState, String>),
     ServerStatus(Result<HttpServerStatus, String>),
     Marked(Result<MarkResult, String>),
+    ShowWindow,
+    QuitApp,
     Toast(String),
     Error(String),
 }
@@ -259,8 +263,14 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             while let Some(event) = rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
-                    this.handle_event(event);
-                    cx.notify();
+                    match event {
+                        AppEvent::ShowWindow => focus_existing_window(),
+                        AppEvent::QuitApp => cx.quit(),
+                        event => {
+                            this.handle_event(event);
+                            cx.notify();
+                        }
+                    }
                 });
             }
         })
@@ -319,6 +329,19 @@ impl Shell {
                 .and_then(|result| result.ok())
                 .unwrap_or_default();
             let _ = iface_tx.send(AppEvent::Interfaces(interfaces));
+        });
+
+        #[cfg(target_os = "windows")]
+        let has_tray = tray_win::available();
+        #[cfg(not(target_os = "windows"))]
+        let has_tray = false;
+        window.on_window_should_close(cx, move |_window, _cx| {
+            if has_tray {
+                hide_main_window();
+                false
+            } else {
+                true
+            }
         });
 
         Self {
@@ -514,6 +537,8 @@ impl Shell {
                     Err(error) => self.error = Some(error),
                 }
             }
+            AppEvent::ShowWindow => focus_existing_window(),
+            AppEvent::QuitApp => {}
             AppEvent::Toast(message) => {
                 self.blank_generating = false;
                 self.toast = Some(message);
@@ -4433,6 +4458,21 @@ fn focus_existing_window() {
 #[cfg(not(target_os = "windows"))]
 fn focus_existing_window() {}
 
+#[cfg(target_os = "windows")]
+fn hide_main_window() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_HIDE};
+
+    unsafe {
+        if let Ok(window) = FindWindowW(None, w!("vmix-utility v3")) {
+            let _ = ShowWindow(window, SW_HIDE);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_main_window() {}
+
 fn main() {
     let instance = single_instance::SingleInstance::new("com.flowingspdg.vmix-utility.v3").ok();
     if let Some(instance) = &instance {
@@ -4453,6 +4493,11 @@ fn main() {
     );
     let core = Core::load();
     let (tx, rx) = unbounded_channel();
+    #[cfg(target_os = "windows")]
+    {
+        let ok = tray_win::start(tx.clone());
+        vmix_utility_core::logging::record("app", "info", &format!("Native tray available: {ok}"));
+    }
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
