@@ -1,6 +1,9 @@
-use gpui::{
-    App, Application, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, rgb, size,
+use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, px, rgb, size,
 };
 
 const NAV: [(&str, &str); 10] = [
@@ -24,13 +27,14 @@ impl Render for Shell {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.selected;
         let (title_en, title_ja) = NAV[selected];
+        let theme = cx.theme();
 
         div()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f1115))
-            .text_color(rgb(0xe6e8ee))
+            .bg(theme.background)
+            .text_color(theme.foreground)
             .font_family("Yu Gothic UI")
             .child(
                 div()
@@ -50,14 +54,14 @@ impl Render for Shell {
                             .child(
                                 div()
                                     .text_xl()
-                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .font_weight(gpui_kit::FontWeight::BOLD)
                                     .child("vmix-utility"),
                             )
                             .child(
                                 div()
                                     .text_sm()
                                     .text_color(rgb(0x8b93a7))
-                                    .child("v3 / GPUI POC"),
+                                    .child("v3 / GPUI Kit"),
                             )
                             .child(div().h(px(12.)))
                             .children(NAV.iter().enumerate().map(|(ix, (en, ja))| {
@@ -87,7 +91,7 @@ impl Render for Shell {
                             .child(
                                 div()
                                     .text_xl()
-                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .font_weight(gpui_kit::FontWeight::BOLD)
                                     .child(title_en),
                             )
                             .child(
@@ -97,7 +101,7 @@ impl Render for Shell {
                                     .child(title_ja),
                             )
                             .child(div().h(px(8.)))
-                            .child(div().text_lg().child("GPUI shell POC"))
+                            .child(div().text_lg().child("GPUI Kit shell POC"))
                             .child(div().text_color(rgb(0xaab2c5)).child(
                                 "v2 の機能は app-gpui/COVERAGE.md で全件マッピング済み。ここはナビゲーションとレイアウトの POC です。",
                             ))
@@ -114,7 +118,7 @@ impl Render for Shell {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .font_weight(gpui::FontWeight::BOLD)
+                                            .font_weight(gpui_kit::FontWeight::BOLD)
                                             .child("v2 inventory"),
                                     )
                                     .child("33 Tauri commands")
@@ -138,27 +142,32 @@ impl Render for Shell {
                     .bg(rgb(0x141821))
                     .text_sm()
                     .text_color(rgb(0x8b93a7))
-                    .child("GPUI POC / Windows / vMix connection: not wired yet"),
+                    .child("GPUI Kit POC / Windows / vMix connection: not wired yet"),
             )
     }
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("vmix-utility v3 (GPUI POC)".into()),
-                    appears_transparent: false,
-                    traffic_light_position: None,
-                }),
-                ..Default::default()
-            },
-            |_, cx| cx.new(|_| Shell { selected: 0 }),
-        )
-        .unwrap();
-        cx.activate(true);
-    });
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
+            Theme::change(ThemeMode::Dark, None, cx);
+            let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("vmix-utility v3 (GPUI Kit POC)".into()),
+                        appears_transparent: false,
+                        traffic_light_position: None,
+                    }),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| cx.new(|_| Shell { selected: 0 }),
+            )
+            .expect("failed to open window");
+            cx.activate(true);
+        });
 }

@@ -17,9 +17,9 @@ and modernise the UI while reducing memory usage.
 
 **Verified on 2026-11-30 (Windows 11):**
 
-- `cargo build` succeeds with `gpui = "0.2.2"` (708 packages, ~1m43s first build).
+- `cargo build` succeeds with `gpui-kit = "0.11.0"` (GPUI 0.3.14, component/theme/assets layers).
 - The window opens, the 10 navigation items work, and Japanese labels render.
-- A window title and the compact 1120×720 layout are in place.
+- A window title, the compact 1120×720 layout and the dark theme are in place.
 - Not yet verified: Japanese IME input, Mica/glass, tray, vMix, updater.
 
 The complete v2 inventory and the v3 target for every page, command, plugin,
@@ -48,8 +48,9 @@ cd app-gpui
 cargo run
 ```
 
-GPUI is pre-1.0 and Windows support is still being validated. This POC was
-started with `gpui = "0.2.2"` (Apache-2.0).
+The app uses `gpui-kit = "0.11.0"` (GPUI 0.3.14 base,
+Apache-2.0), which provides the component library, theming, assets and
+accessibility support needed for the full v3 UI.
 
 ## Migration plan
 
