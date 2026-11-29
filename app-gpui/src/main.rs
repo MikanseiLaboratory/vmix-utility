@@ -1305,6 +1305,9 @@ impl Shell {
                                     .py_1()
                                     .rounded_md()
                                     .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
                                     .text_color(if selected { p.text } else { p.muted_fg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1912,6 +1915,9 @@ impl Shell {
                             .py_1()
                             .rounded_md()
                             .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
                             .text_sm()
                             .text_color(if selected { p.text } else { p.muted_fg })
                             .cursor_pointer()
@@ -2659,6 +2665,9 @@ impl Shell {
                                     .py_1()
                                     .rounded_md()
                                     .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.settings_log_level = level_for_click.clone();
@@ -2732,6 +2741,9 @@ impl Shell {
             .py_1()
             .rounded_md()
             .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_theme = value.clone();
@@ -2754,6 +2766,9 @@ impl Shell {
             .py_1()
             .rounded_md()
             .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_density = value.clone();
@@ -2776,6 +2791,9 @@ impl Shell {
             .py_1()
             .rounded_md()
             .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_locale = value.to_string();
@@ -2799,6 +2817,9 @@ impl Shell {
             .py_1()
             .rounded_md()
             .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| handler(this, cx)))
             .child(label)
@@ -3042,6 +3063,9 @@ impl Shell {
                                 .py_1()
                                 .rounded_md()
                                 .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.selected_host = Some(host.clone());
@@ -3092,6 +3116,9 @@ impl Shell {
                                     .py_1()
                                     .rounded_md()
                                     .bg(if selected { p.selection } else { p.muted_bg })
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .text_color(if selected { p.text } else { p.muted_fg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.multiview_input = Some(key.clone());
@@ -3644,7 +3671,35 @@ impl Render for Shell {
             })
     }
 }
+#[cfg(target_os = "windows")]
+fn focus_existing_window() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    unsafe {
+        if let Ok(window) = FindWindowW(None, w!("vmix-utility v3")) {
+            let _ = ShowWindow(window, SW_RESTORE);
+            let _ = SetForegroundWindow(window);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn focus_existing_window() {}
+
 fn main() {
+    let instance = single_instance::SingleInstance::new("com.flowingspdg.vmix-utility.v3").ok();
+    if let Some(instance) = &instance {
+        if !instance.is_single() {
+            focus_existing_window();
+            return;
+        }
+    } else {
+        eprintln!("single-instance lock is unavailable; continuing without it");
+    }
+
     env_logger::init();
     let runtime = Arc::new(
         tokio::runtime::Builder::new_multi_thread()

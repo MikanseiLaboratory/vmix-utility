@@ -105,6 +105,18 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Desktop integration (round 7)
+
+- Single instance: `single-instance` guards
+  `com.flowingspdg.vmix-utility.v3`; a second launch restores/focuses the
+  existing window via Win32 `FindWindowW` + `SetForegroundWindow` and exits 0.
+  Verified by launching a second process: only one app instance remained.
+- Selection states: setting and chip controls now use an accent border and
+  foreground when selected (9 controls).
+- Tray deferral: `gpui-tray 0.3` targets `gpui-pre 0.3.4`, while `gpui-kit 0.11`
+  uses `gpui-pre 0.3.14`; the Rust types are not compatible. Tray needs a
+  compatible release or a native Win32 tray implementation.
+
 ## UI/UX overhaul (current)
 
 - Added a theme-derived `Palette` (light/dark) and a brand blue accent; removed
