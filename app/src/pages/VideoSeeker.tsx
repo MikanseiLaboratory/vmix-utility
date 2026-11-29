@@ -53,6 +53,14 @@ const EXACT_SEEK_MAX_ATTEMPTS = 10;
 const EXACT_SEEK_RATE_SETTLE_MS = 120;
 const EXACT_SEEK_SETTLE_MS = 120;
 const EXACT_SEEK_STATE_HOLD_MS = 4500;
+// Releasing a scrub sends one SetPosition first. If it snapped back to the
+// keyframe it started from, a short playback burst closes the gap; this only
+// runs when the single jump could not move the playhead.
+const RELEASE_SEEK_TOLERANCE_MS = 20;
+const RELEASE_SEEK_BUDGET_MS = 1200;
+const RELEASE_SEEK_MAX_ATTEMPTS = 2;
+const RELEASE_SEEK_MAX_FAST_HOLD_MS = 400;
+const RELEASE_SEEK_MAX_SLOW_HOLD_MS = 700;
 // Fixed width keeps the transport buttons from shifting when labels change.
 const PLAY_BUTTON_MIN_WIDTH = 112;
 // vMix does not expose each input's frame rate over HTTP. Steps are sent as
@@ -671,13 +679,15 @@ const VideoSeeker = () => {
   );
 
   /**
-   * Jump to `targetMs` with a single SetPosition.
+   * Jump to `targetMs` with a single SetPosition, then repair only if needed.
    *
-   * vMix snaps to the previous keyframe, so this is intentionally the cheap
-   * path used when a scrub is released. Deliberate frame jumps and marks use
-   * seekToExact, which plays the remainder to reach the requested frame.
+   * vMix snaps that jump to the previous keyframe. When the playhead was
+   * already inside that keyframe interval, the single command moves nothing,
+   * so up to two short playback bursts close the remaining gap. Deliberate
+   * frame jumps and marks use seekToExact, which may take longer but always
+   * aims for the exact frame.
    */
-  const seekOnce = useCallback(
+  const seekOnRelease = useCallback(
     async (videoKey: string, targetMs: number, token: number): Promise<number> => {
       const video = selectedVideo;
       if (!video) {
@@ -685,6 +695,9 @@ const VideoSeeker = () => {
       }
       const target = Math.max(0, Math.min(video.duration_ms, Math.round(targetMs)));
       const holdUntil = Date.now() + JOG_STATE_HOLD_MS;
+      const deadline = Date.now() + RELEASE_SEEK_BUDGET_MS;
+      const cancelled = () => token !== landingTokenRef.current;
+      let currentRate = 1;
       busyKeyRef.current = videoKey;
       stateHoldRef.current = { key: videoKey, state: 'Paused', until: holdUntil };
       landingCountRef.current += 1;
@@ -695,16 +708,65 @@ const VideoSeeker = () => {
           await send('Pause', { Input: videoKey });
           patchVideo(videoKey, { state: 'Paused' });
         }
+        // One jump first. This is the normal path and sends one command.
         await send('SetPosition', { Input: videoKey, Value: seekMillis(target) });
         await settle();
-        if (token !== landingTokenRef.current) {
+        if (cancelled()) {
           return latestPositionRef.current;
         }
-        const actual = (await readPosition(videoKey)) ?? target;
+
+        let actual = (await readPosition(videoKey)) ?? target;
         latestPositionRef.current = actual;
         patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+
+        // vMix snapped the jump to a keyframe. Only if that left the playhead
+        // short of the target, play the remainder in at most two short bursts.
+        for (let attempt = 0; attempt < RELEASE_SEEK_MAX_ATTEMPTS; attempt += 1) {
+          const gap = target - actual;
+          if (Math.abs(gap) <= RELEASE_SEEK_TOLERANCE_MS || gap <= 0) {
+            break;
+          }
+          if (Date.now() >= deadline || cancelled()) {
+            break;
+          }
+
+          const frames = gap / frameMs;
+          const slow = frames <= 4;
+          const rate = slow ? 0.25 : 4;
+          const aim = gap * (slow ? 0.85 : 0.8);
+          const maxHold = slow ? RELEASE_SEEK_MAX_SLOW_HOLD_MS : RELEASE_SEEK_MAX_FAST_HOLD_MS;
+          const holdMs = Math.round(Math.min(maxHold, Math.max(50, aim / rate)));
+          if (holdMs * rate > gap) {
+            break;
+          }
+
+          if (rate !== currentRate) {
+            await send('SetRate', { Input: videoKey, Value: String(rate) });
+            await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_RATE_SETTLE_MS));
+            currentRate = rate;
+          }
+          await send('Play', { Input: videoKey });
+          await new Promise((resolve) => setTimeout(resolve, holdMs));
+          await send('Pause', { Input: videoKey });
+          await new Promise((resolve) => setTimeout(resolve, EXACT_SEEK_SETTLE_MS));
+          if (cancelled()) {
+            return latestPositionRef.current;
+          }
+
+          const next = await readPosition(videoKey);
+          if (next === null || next === actual) {
+            break;
+          }
+          actual = next;
+          latestPositionRef.current = actual;
+          patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+        }
+
         return actual;
       } finally {
+        if (currentRate !== 1) {
+          await send('SetRate', { Input: videoKey, Value: '1' });
+        }
         busyKeyRef.current = null;
         landingCountRef.current = Math.max(0, landingCountRef.current - 1);
         if (landingCountRef.current === 0) {
@@ -715,7 +777,7 @@ const VideoSeeker = () => {
         }
       }
     },
-    [patchVideo, readPosition, selectedVideo, send, settle, waitForFrameWorker],
+    [frameMs, patchVideo, readPosition, selectedVideo, send, settle, waitForFrameWorker],
   );
 
   /** Let a cancelled exact seek finish its current playback chunk and pause. */
@@ -1064,7 +1126,7 @@ const VideoSeeker = () => {
       // command of the gesture; the readout stays pinned until it lands.
       const token = ++landingTokenRef.current;
       void enqueueSeek(async () => {
-        await seekOnce(video.key, state.target, token);
+        await seekOnRelease(video.key, state.target, token);
         if (token === landingTokenRef.current) {
           setDragValue(null);
         }
@@ -1078,7 +1140,7 @@ const VideoSeeker = () => {
         setSwipePx(0);
       }
     }, 220);
-  }, [enqueueSeek, selectedVideo, seekOnce]);
+  }, [enqueueSeek, selectedVideo, seekOnRelease]);
 
 
   if (connectedConnections.length === 0) {
@@ -1194,7 +1256,7 @@ const VideoSeeker = () => {
                   const next = value as number;
                   const token = ++landingTokenRef.current;
                   void enqueueSeek(async () => {
-                    await seekOnce(selectedVideo.key, next, token);
+                    await seekOnRelease(selectedVideo.key, next, token);
                     if (token === landingTokenRef.current) {
                       setDragValue(null);
                     }
