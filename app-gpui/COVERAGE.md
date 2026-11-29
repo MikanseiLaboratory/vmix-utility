@@ -28,7 +28,7 @@
 | Secondary windows | 2 | 2 | 0 |
 | Tauri commands | 33 | 33 | 0 |
 | Tauri plugins | 5 | 5 | 0 |
-| Tray / close-to-tray | 2 | 2 | 0 (tray blocked by gpui-tray/GPUI version mismatch) |
+| Tray / close-to-tray | 2 | 2 | 0 (gpui-tray runtime Shell_NotifyIconW failure; native tray pending) |
 | HTTP/WS server + Multiview web | 1 | 1 | 0 (keep core) |
 | Settings / config | 4 groups | 4 | 0 |
 | Updater / packaging / CI | 5 | 5 | 0 |

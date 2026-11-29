@@ -159,6 +159,7 @@ struct Shell {
     shortcut_search: Entity<InputState>,
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
+    shortcut_batch: bool,
     marking: bool,
     toast: Option<String>,
     settings_ip: Entity<InputState>,
@@ -359,6 +360,7 @@ impl Shell {
             shortcut_search,
             selected_shortcut: None,
             shortcut_params: Vec::new(),
+            shortcut_batch: false,
             marking: false,
             toast: None,
             settings_ip,
@@ -1172,6 +1174,44 @@ impl Shell {
         url
     }
 
+    fn shortcut_url_for_input(&self, cx: &Context<Self>, input_key: &str) -> String {
+        let Some(def) = self.current_shortcut() else {
+            return String::new();
+        };
+        let (host, port) = self.shortcut_endpoint();
+        let mut url = format!(
+            "http://{}:{}/api?Function={}",
+            host,
+            port,
+            urlencoding::encode(&def.name)
+        );
+        let mut has_input = false;
+        for param in &self.shortcut_params {
+            let mut value = param.value.read(cx).value().trim().to_string();
+            if param.key == "Input" {
+                value = input_key.to_string();
+                has_input = true;
+            }
+            if value.is_empty() {
+                continue;
+            }
+            let composed = match param.operator {
+                1 => format!("+={value}"),
+                -1 => format!("-={value}"),
+                _ => value,
+            };
+            url.push_str(&format!(
+                "&{}={}",
+                param.key,
+                urlencoding::encode(&composed)
+            ));
+        }
+        if !has_input {
+            url.push_str(&format!("&Input={}", urlencoding::encode(input_key)));
+        }
+        url
+    }
+
     fn shortcut_script(&self, cx: &Context<Self>) -> String {
         let Some(def) = self.current_shortcut() else {
             return String::new();
@@ -1192,12 +1232,7 @@ impl Shell {
         script
     }
 
-    fn copy_shortcut(&mut self, kind: &str, cx: &mut Context<Self>) {
-        let text = if kind == "url" {
-            self.shortcut_url(cx)
-        } else {
-            self.shortcut_script(cx)
-        };
+    fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {
         if text.is_empty() {
             self.error = Some("Select a function first.".to_string());
             return;
@@ -1205,6 +1240,15 @@ impl Shell {
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
         self.toast = Some("Copied to clipboard".to_string());
         self.error = None;
+    }
+
+    fn copy_shortcut(&mut self, kind: &str, cx: &mut Context<Self>) {
+        let text = if kind == "url" {
+            self.shortcut_url(cx)
+        } else {
+            self.shortcut_script(cx)
+        };
+        self.copy_text(text, cx);
     }
 
     fn open_tally(&mut self, cx: &mut Context<Self>) {
@@ -1546,7 +1590,124 @@ impl Shell {
                                                         .text_color(p.muted_fg)
                                                         .child("+= / -= は相対値（数値パラメータ）です。"),
                                                 ),
-                                        ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .id("toggle-shortcut-batch")
+                                                        .px_3()
+                                                        .py_1()
+                                                        .rounded_md()
+                                                        .border_1()
+                                                        .border_color(if self.shortcut_batch { p.accent } else { p.border })
+                                                        .bg(if self.shortcut_batch { p.selection } else { p.muted_bg })
+                                                        .text_color(if self.shortcut_batch { p.text } else { p.muted_fg })
+                                                        .cursor_pointer()
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.shortcut_batch = !this.shortcut_batch;
+                                                            cx.notify();
+                                                        }))
+                                                        .child(if self.shortcut_batch {
+                                                            "Close batch"
+                                                        } else {
+                                                            "Batch to inputs"
+                                                        }),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(p.muted_fg)
+                                                        .child("各入力の Input を差し替えて生成"),
+                                                )
+                                                .when(self.shortcut_batch, |this| {
+                                                    this.child(
+                                                        div()
+                                                            .id("copy-shortcut-batch-all")
+                                                            .px_3()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .bg(p.accent)
+                                                            .text_color(p.accent_fg)
+                                                            .cursor_pointer()
+                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                let urls = this
+                                                                    .inputs
+                                                                    .iter()
+                                                                    .map(|input| {
+                                                                        this.shortcut_url_for_input(
+                                                                            cx,
+                                                                            &input.key,
+                                                                        )
+                                                                    })
+                                                                    .collect::<Vec<_>>()
+                                                                    .join("\n");
+                                                                this.copy_text(urls, cx);
+                                                                cx.notify();
+                                                            }))
+                                                            .child("Copy all"),
+                                                    )
+                                                }),
+                                        )
+                                        .when(self.shortcut_batch, |this| {
+                                            this.child(
+                                                div()
+                                                    .id("shortcut-batch-list")
+                                                    .h(px(260.))
+                                                    .overflow_y_scroll()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .gap_1()
+                                                    .children(self.inputs.iter().enumerate().map(|(index, input)| {
+                                                        let url = self.shortcut_url_for_input(cx, &input.key);
+                                                        let copy_url = url.clone();
+                                                        div()
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_2()
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .bg(p.background)
+                                                            .child(
+                                                                div()
+                                                                    .w(px(44.))
+                                                                    .text_xs()
+                                                                    .text_color(p.muted_fg)
+                                                                    .child(input.number.to_string()),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex_1()
+                                                                    .text_xs()
+                                                                    .child(
+                                                                        input
+                                                                            .short_title
+                                                                            .clone()
+                                                                            .unwrap_or_else(|| input.title.clone()),
+                                                                    ),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .id(format!("copy-batch-{index}"))
+                                                                    .px_2()
+                                                                    .py_1()
+                                                                    .rounded_md()
+                                                                    .bg(p.muted_bg)
+                                                                    .text_color(p.text)
+                                                                    .cursor_pointer()
+                                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.copy_text(copy_url.clone(), cx);
+                                                                        cx.notify();
+                                                                    }))
+                                                                    .child("Copy"),
+                                                            )
+                                                    })),
+                                            )
+                                        }),
                                 )
                             })
                             .when(self.selected_shortcut.is_none(), |this| {

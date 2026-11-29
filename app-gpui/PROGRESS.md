@@ -114,7 +114,10 @@
 - Copy URL/Script to the clipboard and open the Tally page; uses the selected
   vMix host/port.
 - Verified Cut and Fade on the live connection, including clipboard copy.
-- Batch mode (one command applied to every input) and favorites remain.
+- Batch mode: toggles a per-input list, replaces/append `Input` with each input
+  key, supports per-row copy and Copy all. Verified 35 distinct URLs on the
+  live connection.
+- Favorites remain.
 
 ## Video Seeker timeline (round 8)
 
@@ -133,9 +136,10 @@
   Verified by launching a second process: only one app instance remained.
 - Selection states: setting and chip controls now use an accent border and
   foreground when selected (9 controls).
-- Tray deferral: `gpui-tray 0.3` targets `gpui-pre 0.3.4`, while `gpui-kit 0.11`
-  uses `gpui-pre 0.3.14`; the Rust types are not compatible. Tray needs a
-  compatible release or a native Win32 tray implementation.
+- Tray: `gpui-tray 0.3` compiles against the current GPUI, but at runtime
+  `Shell_NotifyIconW` (NIM_ADD) fails even with a simple 16x16 icon and when
+  created during app startup. The experiment was reverted. Tray needs a native
+  Win32 `Shell_NotifyIcon` implementation (or a fixed tray crate).
 
 ## UI/UX overhaul (current)
 
