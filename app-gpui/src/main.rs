@@ -237,7 +237,7 @@ impl Render for ListWindow {
                                         .bg(p.success.alpha(0.15))
                                         .text_xs()
                                         .text_color(p.success)
-                                        .child("Selected"),
+                                        .child(self.i18n.tr("Selected")),
                                 )
                             })
                             .when(!enabled, |this| {
@@ -280,7 +280,7 @@ impl Render for ListWindow {
                     .child(
                         self.message
                             .clone()
-                            .unwrap_or_else(|| "Select an item to update vMix.".to_string()),
+                            .unwrap_or_else(|| self.i18n.tr("Select an item to update vMix.")),
                     ),
             )
     }
@@ -308,7 +308,10 @@ impl ListsWindow {
             return;
         };
         if !enabled {
-            self.message = Some(format!("{title} is disabled"));
+            self.message = Some(self.i18n.tr_args(
+                "{title} is disabled",
+                &[("title", title.clone())],
+            ));
             return;
         }
         if let Some(list) = self
@@ -321,7 +324,10 @@ impl ListsWindow {
                 item.selected = other_index == index;
             }
         }
-        self.message = Some(format!("Selected {title}"));
+        self.message = Some(self.i18n.tr_args(
+            "Selected {title}",
+            &[("title", title.clone())],
+        ));
         let core = Arc::clone(&self.core);
         let host = self.host.clone();
         let port = self.port;
@@ -356,7 +362,7 @@ impl Render for ListsWindow {
                         div()
                             .text_lg()
                             .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child("List Manager"),
+                            .child(self.i18n.tr("List Manager")),
                     )
                     .child(
                         div()
@@ -415,11 +421,13 @@ impl Render for ListsWindow {
                                         div()
                                             .text_xs()
                                             .text_color(p.muted_fg)
-                                            .child(format!(
-                                                "#{} / {} items / selected {}",
-                                                list.number,
-                                                list.items.len(),
-                                                selected_index.map(|value| value + 1).unwrap_or(0)
+                                            .child(self.i18n.tr_args(
+                                                "#{number} · {count} items · selected {index}",
+                                                &[
+                                                    ("number", list.number.to_string()),
+                                                    ("count", list.items.len().to_string()),
+                                                    ("index", selected_index.map(|value| (value + 1).to_string()).unwrap_or_else(|| "-".to_string())),
+                                                ],
                                             )),
                                     ),
                             )
@@ -473,7 +481,7 @@ impl Render for ListsWindow {
                     .child(
                         self.message
                             .clone()
-                            .unwrap_or_else(|| "項目を選択すると vMix に反映されます。".to_string()),
+                            .unwrap_or_else(|| self.i18n.tr("Select an item to update vMix.")),
                     ),
             )
     }
@@ -2020,9 +2028,9 @@ impl Shell {
                                             div()
                                                 .text_xs()
                                                 .text_color(p.muted_fg)
-                                                .child(format!(
-                                                    "Parameters: {}",
-                                                    definition.parameters.as_deref().unwrap_or(&[]).join(", ")
+                                                .child(self.tr_args(
+                                                    "Parameters: {list}",
+                                                    &[("list", definition.parameters.as_deref().unwrap_or(&[]).join(", "))],
                                                 )),
                                         )
                                         .children(self.shortcut_params.iter().enumerate().map(
@@ -2188,9 +2196,9 @@ impl Shell {
                                                             cx.notify();
                                                         }))
                                                         .child(if self.shortcut_batch {
-                                                            "Close batch"
+                                                            self.tr("Close batch")
                                                         } else {
-                                                            "Batch to inputs"
+                                                            self.tr("Batch to inputs")
                                                         }),
                                                 )
                                                 .child(
@@ -3221,94 +3229,133 @@ impl Shell {
     fn render_lists(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let host = self.selected_host.clone().unwrap_or_default();
-        let port = self.selected_port();
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .px_3()
+                    .py_1()
+                    .rounded_full()
+                    .bg(p.muted_bg)
+                    .text_sm()
+                    .text_color(p.muted_fg)
+                    .child(self.tr_args(
+                        "{count} VideoLists",
+                        &[("count", self.video_lists.len().to_string())],
+                    )),
+            )
+            .child(
+                Button::new("refresh-lists")
+                    .outline()
+                    .icon(IconName::RefreshCw)
+                    .label(self.tr("Refresh"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.load_video_lists();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("open-list-manager-window")
+                    .primary()
+                    .icon(IconName::ExternalLink)
+                    .label(self.tr("Open window"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_lists_window(cx);
+                        cx.notify();
+                    })),
+            );
+
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child(self.nav_label(PAGE_LISTS)),
-                    )
-                    .child(
-                        div()
-                            .px_2()
-                            .py_1()
-                            .rounded_full()
-                            .bg(p.muted_bg)
-                            .text_sm()
-                            .text_color(p.muted_fg)
-                            .child(format!("{} VideoLists", self.video_lists.len())),
-                    )
-                    .child(
-                        div()
-                            .id("refresh-lists")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(p.muted_bg)
-                            .text_color(p.text)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.load_video_lists();
-                                cx.notify();
-                            }))
-                            .child(self.tr("Refresh")),
-                    )
-                    .child(
-                        div()
-                            .id("open-list-manager-window")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(p.muted_bg)
-                            .text_color(p.text)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_lists_window(cx);
-                                cx.notify();
-                            }))
-                            .child(self.tr("Open window")),
-                    ),
-            )
-            .child(
-                div()
-                    .text_color(p.muted_fg)
-                    .child(self.tr("Select an item; it is applied through vMix SelectIndex.")),
-            )
+            .gap_4()
+            .child(self.page_header(
+                self.nav_label(PAGE_LISTS),
+                self.tr("Select an item; it is applied through vMix SelectIndex."),
+                actions,
+            ))
             .when(self.selected_host.is_none(), |this| {
-                this.child(div().text_color(p.muted_fg).child(self.tr("Select a connection.")))
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .py_10()
+                        .rounded_xl()
+                        .bg(p.surface)
+                        .border_1()
+                        .border_color(p.border)
+                        .child(
+                            Icon::new(IconName::Server)
+                                .size(px(26.))
+                                .text_color(p.muted_fg),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(p.muted_fg)
+                                .child(self.tr("Select a connection.")),
+                        ),
+                )
             })
             .when(self.video_lists_loading, |this| {
-                this.child(div().text_color(p.muted_fg).child(self.tr("Loading…")))
+                this.child(
+                    div()
+                        .text_sm()
+                        .text_color(p.muted_fg)
+                        .child(self.tr("Loading…")),
+                )
             })
             .when(
-                self.selected_host.is_some() && !self.video_lists_loading && self.video_lists.is_empty(),
+                self.selected_host.is_some()
+                    && !self.video_lists_loading
+                    && self.video_lists.is_empty(),
                 |this| {
-                    this.child(div().text_color(p.muted_fg).child(self.i18n.tr("No VideoLists found.")))
+                    this.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_2()
+                            .py_10()
+                            .rounded_xl()
+                            .bg(p.surface)
+                            .border_1()
+                            .border_color(p.border)
+                            .child(
+                                Icon::new(IconName::ListVideo)
+                                    .size(px(26.))
+                                    .text_color(p.muted_fg),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("No VideoLists found.")),
+                            ),
+                    )
                 },
             )
             .children(self.video_lists.iter().enumerate().map(|(list_index, list)| {
                 let row_host = host.clone();
                 let popout_list = list.clone();
-                let row_port = port;
+                let row_port = self.selected_port();
                 let list_number = list.number;
                 let selected_index = list.selected_index;
                 let items = list.items.clone();
+                let selected_label = selected_index
+                    .map(|index| (index + 1).to_string())
+                    .unwrap_or_else(|| "-".to_string());
 
                 div()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
+                    .gap_3()
+                    .p_4()
+                    .rounded_xl()
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border)
@@ -3316,43 +3363,56 @@ impl Shell {
                         div()
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .gap_3()
                             .child(
-                                div()
-                                    .text_lg()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(list.title.clone()),
+                                Icon::new(IconName::ListVideo)
+                                    .size(px(18.))
+                                    .text_color(p.accent),
                             )
                             .child(
                                 div()
-                                    .text_sm()
-                                    .text_color(p.muted_fg)
-                                    .child(format!(
-                                        "#{} / {} items / selected {}",
-                                        list.number,
-                                        list.items.len(),
-                                        selected_index.map(|index| index + 1).unwrap_or(0)
-                                    )),
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_lg()
+                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .child(list.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr_args(
+                                                "#{number} · {count} items · selected {index}",
+                                                &[
+                                                    ("number", list.number.to_string()),
+                                                    ("count", list.items.len().to_string()),
+                                                    ("index", selected_label),
+                                                ],
+                                            )),
+                                    ),
                             )
-                            .child(div().flex_1())
                             .child(
-                                div()
-                                    .id(format!("popout-list-{list_index}"))
-                                    .px_3()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(p.muted_bg)
-                                    .text_color(p.text)
-                                    .cursor_pointer()
+                                Button::new(format!("popout-list-{list_index}"))
+                                    .outline()
+                                    .icon(IconName::ExternalLink)
+                                    .label(self.tr("Pop out"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.open_list_window(popout_list.clone(), cx);
                                         cx.notify();
-                                    }))
-                                    .child(self.tr("Pop out")),
+                                    })),
                             ),
                     )
                     .when(items.is_empty(), |this| {
-                        this.child(div().text_sm().text_color(p.muted_fg).child(self.tr("No items.")))
+                        this.child(
+                            div()
+                                .text_sm()
+                                .text_color(p.muted_fg)
+                                .child(self.tr("No items.")),
+                        )
                     })
                     .child(
                         div()
@@ -3366,11 +3426,16 @@ impl Shell {
                                 let enabled = item.enabled;
                                 div()
                                     .id(("list-item", (list_number as usize) * 1000 + index))
-                                    .px_2()
-                                    .py_1()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_3()
+                                    .py_2()
                                     .rounded_md()
+                                    .border_1()
+                                    .border_color(if selected { p.success } else { p.border })
                                     .bg(if selected {
-                                        p.success.alpha(0.15)
+                                        p.success.alpha(0.12)
                                     } else if enabled {
                                         p.muted_bg
                                     } else {
@@ -3385,6 +3450,7 @@ impl Shell {
                                         p.text
                                     })
                                     .cursor_pointer()
+                                    .hover(move |style| style.bg(p.selection))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.select_video_item(
                                             click_host.clone(),
@@ -3394,12 +3460,18 @@ impl Shell {
                                         );
                                         cx.notify();
                                     }))
-                                    .child(format!("{}. {}", index + 1, item.title))
+                                    .when(selected, |this| {
+                                        this.child(
+                                            Icon::new(IconName::Check)
+                                                .size(px(12.))
+                                                .text_color(p.success),
+                                        )
+                                    })
+                                    .child(format!("{}  {}", index + 1, item.title))
                             })),
                     )
             }))
     }
-
     fn render_seeker(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         if let Some(video) = self.selected_video() {
@@ -4850,12 +4922,6 @@ impl Shell {
     fn render_multiview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let status = self.http_status.clone().unwrap_or_default();
-        let connected: Vec<VmixConnection> = self
-            .statuses
-            .iter()
-            .filter(|connection| connection.status == "Connected")
-            .cloned()
-            .collect();
         let host = self.selected_host.clone().unwrap_or_default();
         let bind = self.core.config.settings().http_server_bind;
         let base = if status.running && !status.urls.is_empty() {
@@ -4886,8 +4952,10 @@ impl Shell {
             format!("?host={host}")
         };
         let url = format!("{}/multiview{}", base.trim_end_matches('/'), query);
+        let copy_url = url.clone();
+        let open_url = url.clone();
 
-        let mut ordered = Vec::new();
+        let mut ordered: Vec<&VmixInput> = Vec::new();
         for input in &self.inputs {
             let kind = input.input_type.to_lowercase();
             if kind.contains("mix") || kind.contains("multiview") {
@@ -4901,53 +4969,49 @@ impl Shell {
             }
         }
 
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                Button::new("refresh-server")
+                    .ghost()
+                    .icon(IconName::RefreshCw)
+                    .label(self.tr("Refresh"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.http_status = Some(this.core.http_server_status());
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("open-multiview")
+                    .primary()
+                    .icon(IconName::ExternalLink)
+                    .label(self.tr("Open in browser"))
+                    .on_click(cx.listener(move |this, _, _, _cx| {
+                        this.open_url(&open_url);
+                    })),
+            );
+
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .child(self.nav_label(PAGE_MULTIVIEW)),
-                    )
-                    .child(
-                        div()
-                            .px_2()
-                            .py_1()
-                            .rounded_full()
-                            .bg(if status.running { p.success.alpha(0.15) } else { p.danger.alpha(0.15) })
-                            .text_sm()
-                            .text_color(if status.running { p.success } else { p.danger })
-                            .child(if status.running { "Server running" } else { "Server stopped" }),
-                    )
-                    .child(
-                        div()
-                            .id("refresh-server")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(p.muted_bg)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.http_status = Some(this.core.http_server_status());
-                                cx.notify();
-                            }))
-                            .child(self.tr("Refresh")),
-                    ),
-            )
+            .gap_4()
+            .child(self.page_header(
+                self.nav_label(PAGE_MULTIVIEW),
+                self.tr("Browser multiviewer for the selected vMix host."),
+                actions,
+            ))
             .when_some(self.error.clone(), |this, error| {
                 this.child(
                     div()
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(p.danger.alpha(0.15))
+                        .px_4()
+                        .py_3()
+                        .rounded_lg()
+                        .bg(p.danger.alpha(0.12))
+                        .border_1()
+                        .border_color(p.danger.alpha(0.4))
+                        .text_sm()
                         .text_color(p.danger)
                         .child(error),
                 )
@@ -4955,11 +5019,20 @@ impl Shell {
             .when(!status.running, |this| {
                 this.child(
                     div()
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(p.warning.alpha(0.15))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_4()
+                        .py_3()
+                        .rounded_lg()
+                        .bg(p.warning.alpha(0.12))
+                        .text_sm()
                         .text_color(p.warning)
+                        .child(
+                            Icon::new(IconName::TriangleAlert)
+                                .size(px(16.))
+                                .text_color(p.warning),
+                        )
                         .child(self.tr("The HTTP server is stopped. Enable it in Settings and Save.")),
                 )
             })
@@ -4967,143 +5040,187 @@ impl Shell {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
+                    .gap_3()
+                    .p_4()
+                    .rounded_xl()
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border)
-                    .child(div().text_sm().text_color(p.muted_fg).child(format!(
-                        "HTTP :{} / bind {}",
-                        status.port, status.bind
-                    )))
-                    .children(status.urls.iter().map(|url| {
-                        div().text_sm().text_color(p.muted_fg).child(url.clone())
-                    }))
-                    .when_some(status.last_error.clone(), |this, error| {
-                        this.child(div().text_sm().text_color(p.danger).child(error))
-                    }),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                Icon::new(if status.running {
+                                    IconName::Globe
+                                } else {
+                                    IconName::Globe
+                                })
+                                .size(px(16.))
+                                .text_color(if status.running { p.success } else { p.danger }),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(self.tr("Multiview URL")),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_full()
+                                    .bg(if status.running {
+                                        p.success.alpha(0.14)
+                                    } else {
+                                        p.danger.alpha(0.14)
+                                    })
+                                    .text_xs()
+                                    .text_color(if status.running { p.success } else { p.danger })
+                                    .child(if status.running {
+                                        self.tr("Server running")
+                                    } else {
+                                        self.tr("Server stopped")
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .p_3()
+                            .rounded_lg()
+                            .bg(p.background)
+                            .border_1()
+                            .border_color(p.border)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .font_family("Consolas")
+                                    .text_sm()
+                                    .text_color(p.text)
+                                    .child(url.clone()),
+                            )
+                            .child(
+                                Button::new("copy-multiview-url")
+                                    .ghost()
+                                    .icon(IconName::Copy)
+                                    .label(self.tr("Copy URL"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.copy_text(copy_url.clone(), cx);
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(p.muted_fg)
+                            .child(format!(
+                                "HTTP :{}  /  bind {}",
+                                status.port, status.bind
+                            )),
+                    ),
             )
-            .when(connected.is_empty(), |this| {
-                this.child(div().text_color(p.muted_fg).child(self.tr("No vMix connection.")))
-            })
-            .when(!connected.is_empty(), |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .p_3()
-                        .rounded_lg()
-                        .bg(p.surface)
-                        .border_1()
-                        .border_color(p.border)
-                        .child(div().text_sm().text_color(p.muted_fg).child("vMix host"))
-                        .children(connected.iter().map(|connection| {
-                            let selected = self.selected_host.as_deref() == Some(connection.host.as_str());
-                            let host = connection.host.clone();
-                            div()
-                                .id(format!("multiview-host-{}", connection.host))
-                                .px_2()
-                                .py_1()
-                                .rounded_md()
-                                .bg(if selected { p.selection } else { p.muted_bg })
-            .border_1()
-            .border_color(if selected { p.accent } else { p.border })
-            .text_color(if selected { p.text } else { p.muted_fg })
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.selected_host = Some(host.clone());
-                                    this.multiview_input = None;
-                                    this.load_inputs();
-                                    cx.notify();
-                                }))
-                                .child(format!("{} ({})", connection.label, connection.host))
-                        })),
-                )
-            })
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
+                    .gap_3()
+                    .p_4()
+                    .rounded_xl()
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border)
-                    .child(div().text_sm().text_color(p.muted_fg).child("Input"))
                     .child(
                         div()
                             .flex()
-                            .flex_wrap()
+                            .items_center()
                             .gap_2()
                             .child(
                                 div()
-                                    .id("multiview-auto")
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(if self.multiview_input.is_none() { p.selection } else { p.muted_bg })
-                                    .cursor_pointer()
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(self.tr("Highlight input")),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("Select an input to highlight.")),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("clear-multiview-input")
+                                    .ghost()
+                                    .label(self.tr("All inputs"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.multiview_input = None;
                                         cx.notify();
-                                    }))
-                                    .child(self.tr("Auto")),
-                            )
-                            .children(ordered.iter().map(|input| {
+                                    })),
+                            ),
+                    )
+                    .when(ordered.is_empty(), |this| {
+                        this.child(
+                            div()
+                                .text_sm()
+                                .text_color(p.muted_fg)
+                                .child(self.tr("No inputs.")),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("multiview-inputs")
+                            .h(px(380.))
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .children(ordered.iter().enumerate().map(|(index, input)| {
                                 let key = input.key.clone();
-                                let selected = self.multiview_input.as_deref() == Some(input.key.as_str());
+                                let selected =
+                                    self.multiview_input.as_deref() == Some(input.key.as_str());
                                 div()
-                                    .id(format!("multiview-input-{}", input.key))
-                                    .px_2()
-                                    .py_1()
+                                    .id(format!("multiview-input-{index}"))
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .w(px(210.))
+                                    .px_3()
+                                    .py_2()
                                     .rounded_md()
+                                    .border_1()
+                                    .border_color(if selected { p.accent } else { p.border })
                                     .bg(if selected { p.selection } else { p.muted_bg })
-            .border_1()
-            .border_color(if selected { p.accent } else { p.border })
-            .text_color(if selected { p.text } else { p.muted_fg })
+                                    .text_sm()
+                                    .text_color(if selected { p.text } else { p.muted_fg })
                                     .cursor_pointer()
+                                    .hover(move |style| style.bg(p.selection))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.multiview_input = Some(key.clone());
                                         cx.notify();
                                     }))
-                                    .child(format!(  "{}: {}", input.number, input.short_title.as_deref().unwrap_or(&input.title)  ))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(input.number.to_string()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .truncate()
+                                            .child(input.short_title.clone().unwrap_or_else(|| input.title.clone())),
+                                    )
                             })),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
-                    .bg(p.surface)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(div().flex_1().text_sm().child(url.clone()))
-                    .child(
-                        div()
-                            .id("open-multiview")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(if status.running { p.accent } else { p.muted_bg })
-                            .text_color(p.accent_fg)
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if status.running {
-                                    this.open_url(&url);
-                                }
-                                cx.notify();
-                            }))
-                            .child("Open in browser"),
-                    ),
-            )
     }
-
     fn render_logs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let query = self.log_search.read(cx).value().trim().to_lowercase();

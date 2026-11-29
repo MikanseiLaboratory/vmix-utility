@@ -273,5 +273,21 @@
   "Copied to clipboard": "クリップボードにコピーしました",
   "Select a function first.": "先に関数を選択してください。",
   "Configure appearance, server and logging.": "外観、サーバー、ログを設定します。",
-  "Default port": "既定のポート"
+  "Default port": "既定のポート",
+  "{count} VideoLists": "{count} リスト",
+  "#{number} · {count} items · selected {index}": "#{number} · {count} 項目 · 選択 {index}",
+  "Browser multiviewer for the selected vMix host.": "選択中の vMix ホストのブラウザー Multiviewer です。",
+  "Server running": "サーバー稼働中",
+  "Server stopped": "サーバー停止",
+  "Multiview URL": "Multiview URL",
+  "Highlight input": "ハイライトする入力",
+  "All inputs": "すべての入力",
+  "Copy URL": "URLをコピー",
+  "Open in browser": "ブラウザーで開く",
+  "No inputs.": "入力がありません。",
+  "Inputs are loaded from the selected vMix host.": "選択中の vMix ホストから入力を読み込みます。",
+  "{host}:{port} · {count} items": "{host}:{port} · {count} 項目",
+  "{host}:{port} · {count} VideoLists": "{host}:{port} · {count} リスト",
+  "Parameters: {list}": "パラメーター: {list}",
+  "Replace each input key": "各入力の Input を差し替えて生成"
 }

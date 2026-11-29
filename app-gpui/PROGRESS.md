@@ -105,6 +105,18 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## List, Multiview and window i18n (round 15)
+
+- List Manager: shared page header, list cards with icon/meta, selected item
+  chips, per-list Pop out and the List Manager window action.
+- Multiview: shared header, server state badge, URL card with Copy/Open,
+  highlight-input grid with scroll and "all inputs".
+- Secondary List / VideoList windows now use the language pack for titles,
+  counts, selected/disabled badges, Select buttons and footers.
+- Shortcut parameters/batch labels localized.
+- Remaining: seeker keyboard shortcuts, native dialogs, Glass/Mica treatment,
+  full parity audit and PR.
+
 ## Settings tabs and localization (round 14)
 
 - Settings is split into General / Server / Logging / Updates tabs using
