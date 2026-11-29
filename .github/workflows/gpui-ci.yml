@@ -59,7 +59,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             pkg-config libssl-dev \
-            libxkbcommon-dev libxkbcommon-x11-0 \
+            libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev wayland-protocols \
             libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
             libxcb-xfixes0-dev libxcursor-dev libxrandr-dev libxi-dev \
