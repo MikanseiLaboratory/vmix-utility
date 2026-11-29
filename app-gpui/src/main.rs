@@ -109,6 +109,7 @@ pub(crate) enum AppEvent {
     QuitApp,
     UpdateChecked(Result<UpdateInfo, String>),
     UpdateDownloaded(Result<std::path::PathBuf, String>),
+    ShortcutSent(Result<(), String>),
     ExportLogs {
         path: Option<std::path::PathBuf>,
         text: String,
@@ -957,6 +958,20 @@ impl Shell {
                                 &[("error", error.to_string())],
                             ));
                         }
+                    }
+                }
+            }
+            AppEvent::ShortcutSent(result) => {
+                match result {
+                    Ok(()) => {
+                        self.toast = Some(self.tr("Command sent"));
+                        self.error = None;
+                    }
+                    Err(error) => {
+                        self.error = Some(self.tr_args(
+                            "Send failed: {error}",
+                            &[("error", error)],
+                        ));
                     }
                 }
             }
@@ -2377,6 +2392,36 @@ impl Shell {
                             }),
                     ),
             )
+    }
+
+    fn send_shortcut(&mut self, cx: &mut Context<Self>) {
+        let Some(def) = self.current_shortcut().cloned() else {
+            self.error = Some(self.tr("Select a function first."));
+            return;
+        };
+        let (host, port) = self.shortcut_endpoint();
+        let mut params = HashMap::new();
+        for param in &self.shortcut_params {
+            let value = param.value.read(cx).value().trim().to_string();
+            if value.is_empty() {
+                continue;
+            }
+            let composed = match param.operator {
+                1 => format!("+={value}"),
+                -1 => format!("-={value}"),
+                _ => value,
+            };
+            params.insert(param.key.clone(), composed);
+        }
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core
+                .connections
+                .send_function(&host, Some(port), &def.name, &params)
+                .await;
+            let _ = tx.send(AppEvent::ShortcutSent(result));
+        });
     }
 
     fn download_update(&mut self) {
