@@ -1,5 +1,7 @@
 # vmix-utility
 
+![vmix-utility](docs/images/social-preview.png)
+
 [![Test Build](https://github.com/MikanseiLaboratory/vmix-utility/actions/workflows/test-build.yml/badge.svg)](https://github.com/MikanseiLaboratory/vmix-utility/actions/workflows/test-build.yml)
 [![Publish Release](https://github.com/MikanseiLaboratory/vmix-utility/actions/workflows/release.yml/badge.svg)](https://github.com/MikanseiLaboratory/vmix-utility/actions/workflows/release.yml)
 
