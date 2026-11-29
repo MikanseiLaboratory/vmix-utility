@@ -31,6 +31,7 @@ import { useConnectionSelection } from '../hooks/useConnectionSelection';
 import { useToast, ToastSnackbar } from '../hooks/useToast';
 import { useVMixStatus } from '../hooks/useVMixStatus';
 import { vmixService, type VideoTransportInfo, type VmixRuntimeState } from '../services/vmixService';
+import { clampFrame, frameToMillis, millisToFrame } from '../utils/markValue';
 import { seekMillis, seekRelative } from '../utils/seekValue';
 
 const POLL_INTERVALS = [100, 200, 500, 1000];
@@ -40,15 +41,11 @@ const LOCAL_HOLD_MS = 1600;
 // While a jog runs, the input really plays for a few tens of milliseconds.
 // Hold the paused state so the button label does not flip to "Pause".
 const JOG_STATE_HOLD_MS = 1500;
-// Swipe moves are batched: only the latest position is sent, at most this often.
-const SWIPE_FLUSH_MS = 140;
 // Fixed width keeps the transport buttons from shifting when labels change.
 const PLAY_BUTTON_MIN_WIDTH = 112;
 // vMix does not expose each input's frame rate over HTTP. Steps are sent as
 // time offsets, so a nominal frame length is only used for the UI readout.
 const NOMINAL_FRAME_MS = 1000 / 30;
-// Swipe distance that equals one frame of movement.
-const PIXELS_PER_FRAME = 7;
 
 function formatTime(ms: number): string {
   const safe = Math.max(0, Math.round(ms));
@@ -76,8 +73,8 @@ const VideoSeeker = () => {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [dragValue, setDragValue] = useState<number | null>(null);
   const [frameText, setFrameText] = useState<string | null>(null);
-  const [swipePx, setSwipePx] = useState(0);
-  const [scrubbing, setScrubbing] = useState(false);
+  const [markFrameText, setMarkFrameText] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
   const [pollInterval, setPollInterval] = useState(DEFAULT_POLL_MS);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -86,16 +83,7 @@ const VideoSeeker = () => {
   const seekInFlightRef = useRef(false);
   const pendingSeekRef = useRef<number | null>(null);
   const lastDragSeekAtRef = useRef(0);
-  const swipeStateRef = useRef<{ px: number; frames: number; active: boolean; basePos: number; target: number }>({
-    px: 0,
-    frames: 0,
-    active: false,
-    basePos: 0,
-    target: 0,
-  });
-  const swipeFlushTimerRef = useRef<number | null>(null);
-  const swipeLastXRef = useRef(0);
-  const swipeLastTRef = useRef(0);
+  const markingRef = useRef(false);
   const optimisticRef = useRef<{
     key: string;
     positionMs?: number;
@@ -151,9 +139,8 @@ const VideoSeeker = () => {
   }, [videos, selectedKey]);
 
   useEffect(() => {
-    setSwipePx(0);
+    setMarkFrameText(null);
     setFrameText(null);
-    swipeStateRef.current = { px: 0, frames: 0, active: false, basePos: 0, target: 0 };
     pendingFramesRef.current = 0;
     busyKeyRef.current = null;
     latestPositionRef.current = selectedVideo?.position_ms ?? 0;
@@ -266,14 +253,16 @@ const VideoSeeker = () => {
   const frameMs = NOMINAL_FRAME_MS;
 
   const send = useCallback(
-    async (functionName: string, params: Record<string, string>) => {
+    async (functionName: string, params: Record<string, string>): Promise<boolean> => {
       if (!selectedConnection) {
-        return;
+        return false;
       }
       try {
         await vmixService.sendVMixFunction(selectedConnection, functionName, params);
+        return true;
       } catch (error) {
         showToast(t('videoSeeker.commandFailed', { error: String(error) }), 'error');
+        return false;
       }
     },
     [selectedConnection, showToast, t],
@@ -591,7 +580,130 @@ const VideoSeeker = () => {
     void send('Restart', { Input: video.key });
   }, [patchVideo, selectedVideo, send]);
 
-  // Keyboard transport: arrows step frames, space toggles playback.
+  const duration = selectedVideo?.duration_ms ?? 0;
+  const livePosition = selectedVideo?.position_ms ?? 0;
+  const sliderValue = Math.min(dragValue ?? livePosition, duration || 0);
+  const remaining = Math.max(0, duration - sliderValue);
+  const currentFrame = millisToFrame(sliderValue, frameRate);
+
+  const commitFrame = useCallback(() => {
+    if (frameText == null) {
+      return;
+    }
+    const parsed = Number(frameText);
+    setFrameText(null);
+    if (!Number.isFinite(parsed) || !selectedVideo) {
+      return;
+    }
+    const targetMs = frameToMillis(parsed, frameRate);
+    void seekToPosition(targetMs);
+  }, [frameRate, frameText, seekToPosition, selectedVideo]);
+
+  const markLabel = useCallback(
+    (kind: 'in' | 'out') => (kind === 'in' ? t('videoSeeker.markIn') : t('videoSeeker.markOut')),
+    [t],
+  );
+
+  /** Mark the current playhead without moving it. */
+  const markAtPlayhead = useCallback(
+    async (kind: 'in' | 'out') => {
+      const video = selectedVideo;
+      if (!video || markingRef.current) {
+        return;
+      }
+      markingRef.current = true;
+      setMarking(true);
+      try {
+        const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: video.key });
+        if (ok) {
+          showToast(
+            t('videoSeeker.markApplied', {
+              mark: markLabel(kind),
+              frame: millisToFrame(latestPositionRef.current, frameRate),
+            }),
+            'success',
+          );
+        }
+      } finally {
+        markingRef.current = false;
+        setMarking(false);
+      }
+    },
+    [frameRate, markLabel, selectedVideo, send, showToast, t],
+  );
+
+  /** Move to the frame in the mark field, then mark whatever vMix reached. */
+  const markAtFrame = useCallback(
+    async (kind: 'in' | 'out') => {
+      const video = selectedVideo;
+      if (!video || markingRef.current) {
+        return;
+      }
+      const raw = markFrameText?.trim();
+      const parsed = raw ? Number(raw) : currentFrame;
+      setMarkFrameText(null);
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      const targetFrame = clampFrame(parsed, video.duration_ms, frameRate);
+      const targetMs = frameToMillis(targetFrame, frameRate);
+      const key = video.key;
+
+      markingRef.current = true;
+      setMarking(true);
+      try {
+        // vMix clamps seeks to the existing Mark In/Out range. Clear the mark
+        // that is about to be replaced so the playhead can reach the frame.
+        await send(kind === 'in' ? 'MarkResetIn' : 'MarkResetOut', { Input: key });
+        await send('Pause', { Input: key });
+        await send('SetPosition', { Input: key, Value: seekMillis(targetMs) });
+        await settle();
+        const landed = (await readPosition(key)) ?? targetMs;
+        latestPositionRef.current = landed;
+        patchVideo(key, { position_ms: landed, state: 'Paused' });
+
+        const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: key });
+        if (ok) {
+          showToast(
+            t('videoSeeker.markApplied', {
+              mark: markLabel(kind),
+              frame: millisToFrame(landed, frameRate),
+            }),
+            'success',
+          );
+        }
+      } finally {
+        markingRef.current = false;
+        setMarking(false);
+      }
+    },
+    [
+      currentFrame,
+      frameRate,
+      markFrameText,
+      markLabel,
+      patchVideo,
+      readPosition,
+      selectedVideo,
+      send,
+      settle,
+      showToast,
+      t,
+    ],
+  );
+
+  const resetMarks = useCallback(async () => {
+    const video = selectedVideo;
+    if (!video || markingRef.current) {
+      return;
+    }
+    const ok = await send('MarkReset', { Input: video.key });
+    if (ok) {
+      showToast(t('videoSeeker.markResetDone'), 'success');
+    }
+  }, [selectedVideo, send, showToast, t]);
+
+  // Keyboard transport: arrows step frames, space toggles playback, I/O marks.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -614,127 +726,22 @@ const VideoSeeker = () => {
       } else if (event.key === ' ') {
         event.preventDefault();
         togglePlayback();
+      } else if (event.key === 'i' || event.key === 'I') {
+        event.preventDefault();
+        if (!event.repeat) {
+          void markAtPlayhead('in');
+        }
+      } else if (event.key === 'o' || event.key === 'O') {
+        event.preventDefault();
+        if (!event.repeat) {
+          void markAtPlayhead('out');
+        }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [frameMs, nudge, togglePlayback]);
-
-  const duration = selectedVideo?.duration_ms ?? 0;
-  const livePosition = selectedVideo?.position_ms ?? 0;
-  const sliderValue = Math.min(dragValue ?? livePosition, duration || 0);
-  const remaining = Math.max(0, duration - sliderValue);
-  const currentFrame = Math.round((sliderValue * frameRate) / 1000);
-
-  const commitFrame = useCallback(() => {
-    if (frameText == null) {
-      return;
-    }
-    const parsed = Number(frameText);
-    setFrameText(null);
-    if (!Number.isFinite(parsed) || !selectedVideo) {
-      return;
-    }
-    const targetMs = (parsed / frameRate) * 1000;
-    void seekToPosition(targetMs);
-  }, [frameRate, frameText, seekToPosition, selectedVideo]);
-
-  const applySwipe = useCallback(
-    (px: number) => {
-      const video = selectedVideo;
-      if (!video) {
-        return;
-      }
-      setSwipePx(px);
-      // Swipe right scrubs forward, like dragging a timeline.
-      const frames = Math.round(px / PIXELS_PER_FRAME);
-      const state = swipeStateRef.current;
-      if (frames === state.frames) {
-        return;
-      }
-      state.frames = frames;
-      state.target = Math.round(
-        Math.max(
-          0,
-          Math.min(video.duration_ms, state.basePos + frames * frameMs),
-        ),
-      );
-
-      // Batch: show the new position at once, but send at most every
-      // SWIPE_FLUSH_MS so a long drag does not flood vMix.
-      patchVideo(video.key, { position_ms: state.target }, state.basePos);
-      if (swipeFlushTimerRef.current !== null) {
-        return;
-      }
-      swipeFlushTimerRef.current = window.setTimeout(() => {
-        swipeFlushTimerRef.current = null;
-        const { target } = swipeStateRef.current;
-        void flushSeek(video.key, target);
-      }, SWIPE_FLUSH_MS);
-    },
-    [flushSeek, frameMs, patchVideo, selectedVideo],
-  );
-
-  const onSwipeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (!selectedVideo) {
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const state = swipeStateRef.current;
-    const base = latestPositionRef.current;
-    state.px = 0;
-    state.frames = 0;
-    state.active = true;
-    state.basePos = base;
-    state.target = base;
-    swipeLastXRef.current = event.clientX;
-    swipeLastTRef.current = performance.now();
-    setScrubbing(true);
-    setSwipePx(0);
-  }, [selectedVideo]);
-
-  const onSwipeMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    const state = swipeStateRef.current;
-    if (!state.active) {
-      return;
-    }
-    const dx = event.clientX - swipeLastXRef.current;
-    swipeLastXRef.current = event.clientX;
-    swipeLastTRef.current = performance.now();
-    applySwipe(state.px + dx);
-  }, [applySwipe]);
-
-  const endSwipe = useCallback(() => {
-    const state = swipeStateRef.current;
-    if (!state.active) {
-      return;
-    }
-    state.active = false;
-    setScrubbing(false);
-
-    // Send whatever is still buffered so the release position is applied.
-    if (swipeFlushTimerRef.current !== null) {
-      window.clearTimeout(swipeFlushTimerRef.current);
-      swipeFlushTimerRef.current = null;
-    }
-    const video = selectedVideo;
-    if (video) {
-      void flushSeek(video.key, state.target);
-    }
-
-    window.setTimeout(() => {
-      if (!swipeStateRef.current.active) {
-        setSwipePx(0);
-      }
-    }, 220);
-  }, [flushSeek, selectedVideo]);
-
-  useEffect(() => () => {
-    if (swipeFlushTimerRef.current !== null) {
-      window.clearTimeout(swipeFlushTimerRef.current);
-    }
-  }, []);
+  }, [frameMs, markAtPlayhead, nudge, togglePlayback]);
 
   if (connectedConnections.length === 0) {
     return (
@@ -881,68 +888,6 @@ const VideoSeeker = () => {
                 </Box>
               </Box>
 
-              <Box
-                onPointerDown={onSwipeStart}
-                onPointerMove={onSwipeMove}
-                onPointerUp={endSwipe}
-                onPointerCancel={endSwipe}
-                sx={{
-                  position: 'relative',
-                  mb: 1.5,
-                  height: 64,
-                  borderRadius: 3,
-                  overflow: 'hidden',
-                  cursor: scrubbing ? 'grabbing' : 'grab',
-                  touchAction: 'none',
-                  userSelect: 'none',
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : 'grey.100'),
-                  border: 1,
-                  borderColor: scrubbing ? 'primary.main' : 'divider',
-                  transition: 'border-color 120ms ease',
-                  backgroundImage:
-                    'repeating-linear-gradient(90deg, rgba(128,128,128,0.28) 0px, rgba(128,128,128,0.28) 1px, transparent 1px, transparent ' +
-                    `${PIXELS_PER_FRAME}px)`,
-                  backgroundPositionX: `${swipePx}px`,
-                }}
-              >
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    left: '50%',
-                    top: 0,
-                    bottom: 0,
-                    width: 2,
-                    bgcolor: 'primary.main',
-                    opacity: scrubbing ? 1 : 0.55,
-                    transform: 'translateX(-1px)',
-                  }}
-                />
-                <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Box sx={{ textAlign: 'center', pointerEvents: 'none' }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                      {t('videoSeeker.frameScrub')}
-                    </Typography>
-                    <Typography variant="subtitle1" fontFamily="monospace" fontWeight={600}>
-                      {`${currentFrame} f`}
-                    </Typography>
-                  </Box>
-                </Box>
-                <Typography
-                  variant="caption"
-                  color="text.disabled"
-                  sx={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-                >
-                  {t('videoSeeker.jogBackHint')}
-                </Typography>
-                <Typography
-                  variant="caption"
-                  color="text.disabled"
-                  sx={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-                >
-                  {t('videoSeeker.jogForwardHint')}
-                </Typography>
-              </Box>
-
               <Divider sx={{ mb: 1.5 }} />
 
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
@@ -980,6 +925,62 @@ const VideoSeeker = () => {
                   </IconButton>
                 </Tooltip>
               </Box>
+
+              <Divider sx={{ my: 1.5 }} />
+
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+                {t('videoSeeker.marks')}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>
+                  {t('videoSeeker.markAtCurrent')}
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => void markAtPlayhead('in')}
+                  disabled={marking}
+                >
+                  {t('videoSeeker.markIn')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => void markAtPlayhead('out')}
+                  disabled={marking}
+                >
+                  {t('videoSeeker.markOut')}
+                </Button>
+                <Button size="small" color="inherit" onClick={() => void resetMarks()} disabled={marking}>
+                  {t('videoSeeker.markReset')}
+                </Button>
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+                <TextField
+                  size="small"
+                  type="number"
+                  label={t('videoSeeker.markFrame')}
+                  value={markFrameText ?? String(currentFrame)}
+                  onChange={(event) => setMarkFrameText(event.target.value)}
+                  sx={{ width: 132 }}
+                  slotProps={{
+                    input: { sx: { py: 0.25, fontSize: '0.8rem' } },
+                    htmlInput: { step: 1, min: 0 },
+                    inputLabel: { sx: { fontSize: '0.8rem' } },
+                  }}
+                />
+                <Button size="small" onClick={() => void markAtFrame('in')} disabled={marking}>
+                  {t('videoSeeker.markInShort')}
+                </Button>
+                <Button size="small" onClick={() => void markAtFrame('out')} disabled={marking}>
+                  {t('videoSeeker.markOutShort')}
+                </Button>
+              </Box>
+
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {t('videoSeeker.markKeyframeNote')}
+              </Typography>
 
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
                 {t('videoSeeker.keyboardHelp')}

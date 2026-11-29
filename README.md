@@ -12,7 +12,7 @@ vmix-utilityは、vMix接続とオペレーションを最適化するデスク�
 - **Shortcut Generator** - Shortcut FunctionのURLを作成生成機能
 - **Blank Generator** - Blank/Colours入力を一括生成可能
 - **Multiviewer** - 使用中のマルチビューに白枠や緑枠・赤枠を設定出来るWebページ
-- **Video Seeker** - 特定の動画ファイルの映像をフレーム単位で送る機能
+- **Video Seeker** - 特定の動画ファイルの映像をフレーム単位で送る機能（フレーム指定の Mark In/Out に対応）
 - **Input Manager** - Inputを閲覧・管理
 - **List Manager** - Input Listの閲覧・管理
 - **Settings** - アプリ本体の設定
