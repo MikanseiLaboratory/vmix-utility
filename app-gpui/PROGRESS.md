@@ -105,6 +105,17 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Parity audit and draft PR (round 18)
+
+- Shortcut Generator now sends the composed function/parameters through the
+  core vMix service, covering the v2 `send_vmix_function` behavior.
+- Rewrote COVERAGE.md with the actual 10-page, 33-command, 2-window,
+  plugin/tray/updater status, verification evidence and known gaps.
+- Opened draft PR #313 (base `master`, head `feat/gpui-v3`) for review while the
+  platform/signing gaps are finished.
+- Known gaps: signed updater feed/silent install, macOS/Linux tray and
+  packaging, live secondary windows, seeker keyboard shortcuts, native Mica.
+
 ## Update install and donation lifecycle (round 17)
 
 - GitHub release assets are screened for a Windows setup `.exe` (fallback
