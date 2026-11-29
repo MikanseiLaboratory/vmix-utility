@@ -37,13 +37,11 @@ import { seekMillis, seekRelative } from '../utils/seekValue';
 
 const POLL_INTERVALS = [100, 200, 500, 1000];
 const DEFAULT_POLL_MS = 200;
-const DRAG_SEEK_INTERVAL_MS = 50;
 const LOCAL_HOLD_MS = 1600;
 // While a jog runs, the input really plays for a few tens of milliseconds.
 // Hold the paused state so the button label does not flip to "Pause".
 const JOG_STATE_HOLD_MS = 1500;
-// Swipe moves are batched: only the latest position is sent, at most this often.
-const SWIPE_FLUSH_MS = 60;
+
 // Landing on an exact frame requires playback past the keyframe. Keep the
 // correction bounded so a drag release cannot run away on a long-GOP file.
 const EXACT_SEEK_TOLERANCE_MS = 20;
@@ -99,9 +97,7 @@ const VideoSeeker = () => {
 
   const dragValueRef = useRef<number | null>(null);
   const selectedKeyRef = useRef<string | null>(null);
-  const seekInFlightRef = useRef(false);
-  const pendingSeekRef = useRef<number | null>(null);
-  const lastDragSeekAtRef = useRef(0);
+
   const swipeStateRef = useRef<{ px: number; frames: number; active: boolean; basePos: number; target: number }>({
     px: 0,
     frames: 0,
@@ -109,7 +105,7 @@ const VideoSeeker = () => {
     basePos: 0,
     target: 0,
   });
-  const swipeFlushTimerRef = useRef<number | null>(null);
+
   const swipeLastXRef = useRef(0);
   const swipeLastTRef = useRef(0);
   const optimisticRef = useRef<{
@@ -309,58 +305,6 @@ const VideoSeeker = () => {
     [selectedConnection, showToast, t],
   );
 
-  const flushSeek = useCallback(
-    async (videoKey: string, positionMs: number) => {
-      if (markingRef.current) {
-        return;
-      }
-      if (seekInFlightRef.current) {
-        pendingSeekRef.current = positionMs;
-        return;
-      }
-      seekInFlightRef.current = true;
-      latestPositionRef.current = positionMs;
-      await send('SetPosition', { Input: videoKey, Value: seekMillis(positionMs) });
-      seekInFlightRef.current = false;
-      if (pendingSeekRef.current !== null) {
-        const pending = pendingSeekRef.current;
-        pendingSeekRef.current = null;
-        void flushSeek(videoKey, pending);
-      }
-    },
-    [send],
-  );
-
-  const seekTo = useCallback(
-    (positionMs: number, fromDrag = false) => {
-      const video = selectedVideo;
-      if (!video || markingRef.current) {
-        return;
-      }
-      landingTokenRef.current += 1;
-      // An explicit scrub wins over any queued frame steps.
-      pendingFramesRef.current = 0;
-      const clamped = Math.max(0, Math.min(video.duration_ms, Math.round(positionMs)));
-      patchVideo(video.key, { position_ms: clamped }, video.position_ms);
-      void flushSeek(video.key, clamped);
-      if (!fromDrag) {
-        lastDragSeekAtRef.current = Date.now();
-      }
-    },
-    [flushSeek, patchVideo, selectedVideo],
-  );
-
-  const seekWhileDragging = useCallback(
-    (positionMs: number) => {
-      const now = Date.now();
-      if (now - lastDragSeekAtRef.current < DRAG_SEEK_INTERVAL_MS) {
-        return;
-      }
-      lastDragSeekAtRef.current = now;
-      seekTo(positionMs, true);
-    },
-    [seekTo],
-  );
 
   const readPosition = useCallback(async (videoKey: string): Promise<number | null> => {
     if (!selectedConnection) {
@@ -856,7 +800,6 @@ const VideoSeeker = () => {
       setMarking(true);
       // Marking owns the playhead: drop queued steps and let the running one end.
       pendingFramesRef.current = 0;
-      pendingSeekRef.current = null;
       const token = ++landingTokenRef.current;
       setDragValue(targetMs);
       try {
@@ -1003,7 +946,9 @@ const VideoSeeker = () => {
         return;
       }
       setSwipePx(px);
-      // Swipe right scrubs forward, like dragging a timeline.
+      // Swipe right scrubs forward. The drag is purely local: vMix is not
+      // touched until the pointer is released, so polls cannot make the
+      // readout jump back and forth.
       const frames = Math.round(px / PIXELS_PER_FRAME);
       const state = swipeStateRef.current;
       if (frames === state.frames) {
@@ -1016,35 +961,18 @@ const VideoSeeker = () => {
           Math.min(video.duration_ms, state.basePos + frames * frameMs),
         ),
       );
-      // Pin the readout to the drag target. Without this, every poll replaces
-      // it with the keyframe vMix actually reached and the frame number runs
-      // back and forth while the pointer keeps moving.
       setDragValue(state.target);
-
-      // Batch: show the new position at once, but send at most every
-      // SWIPE_FLUSH_MS so a long drag does not flood vMix.
-      patchVideo(video.key, { position_ms: state.target }, state.basePos);
-      if (swipeFlushTimerRef.current !== null) {
-        return;
-      }
-      swipeFlushTimerRef.current = window.setTimeout(() => {
-        swipeFlushTimerRef.current = null;
-        const { target } = swipeStateRef.current;
-        void flushSeek(video.key, target);
-      }, SWIPE_FLUSH_MS);
     },
-    [flushSeek, frameMs, patchVideo, selectedVideo],
+    [frameMs, selectedVideo],
   );
 
   const onSwipeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (!selectedVideo || markingRef.current) {
       return;
     }
-    // Scrubbing owns the playhead: cancel a landing correction and pause so the
-    // absolute seeks below cannot race a playback chunk.
+    // A new gesture cancels an older landing; nothing is sent to vMix while
+    // the pointer is down.
     landingTokenRef.current += 1;
-    patchVideo(selectedVideo.key, { state: 'Paused' });
-    void send('Pause', { Input: selectedVideo.key });
     event.currentTarget.setPointerCapture(event.pointerId);
     const state = swipeStateRef.current;
     const base = latestPositionRef.current;
@@ -1058,7 +986,7 @@ const VideoSeeker = () => {
     swipeLastTRef.current = performance.now();
     setScrubbing(true);
     setSwipePx(0);
-  }, [patchVideo, selectedVideo, send]);
+  }, [selectedVideo]);
 
   const onSwipeMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const state = swipeStateRef.current;
@@ -1079,17 +1007,10 @@ const VideoSeeker = () => {
     state.active = false;
     setScrubbing(false);
 
-    // Send whatever is still buffered so the release position is applied.
-    if (swipeFlushTimerRef.current !== null) {
-      window.clearTimeout(swipeFlushTimerRef.current);
-      swipeFlushTimerRef.current = null;
-    }
     const video = selectedVideo;
     if (video) {
-      // Real-time scrubbing stops at a keyframe. Land the requested frame with
-      // playback once the pointer is released, so the mark and the readout end
-      // up on the frame the user asked for.
-      pendingSeekRef.current = null;
+      // Commit the frame the drag readout stopped on. This is the only vMix
+      // command of the gesture; the readout stays pinned until it lands.
       const token = ++landingTokenRef.current;
       void enqueueSeek(async () => {
         await seekToExact(video.key, state.target, token);
@@ -1108,11 +1029,6 @@ const VideoSeeker = () => {
     }, 220);
   }, [enqueueSeek, selectedVideo, seekToExact]);
 
-  useEffect(() => () => {
-    if (swipeFlushTimerRef.current !== null) {
-      window.clearTimeout(swipeFlushTimerRef.current);
-    }
-  }, []);
 
   if (connectedConnections.length === 0) {
     return (
@@ -1216,19 +1132,15 @@ const VideoSeeker = () => {
                 step={Math.max(1, frameMs)}
                 disabled={!duration}
                 onPointerDown={() => {
-                  // A drag owns the playhead; stop a landing correction first.
+                  // A drag only updates the readout; vMix is not touched until
+                  // the slider is released.
                   landingTokenRef.current += 1;
-                  patchVideo(selectedVideo.key, { state: 'Paused' });
-                  void send('Pause', { Input: selectedVideo.key });
                 }}
                 onChange={(_event, value) => {
-                  const next = value as number;
-                  setDragValue(next);
-                  seekWhileDragging(next);
+                  setDragValue(value as number);
                 }}
                 onChangeCommitted={(_event, value) => {
                   const next = value as number;
-                  pendingSeekRef.current = null;
                   const token = ++landingTokenRef.current;
                   void enqueueSeek(async () => {
                     await seekToExact(selectedVideo.key, next, token);
