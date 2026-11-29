@@ -105,6 +105,17 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Signed update artifacts (round 25)
+
+- Reused the v2 minisign public key for v3 update verification.
+- UpdateInfo now exposes the `.sig` asset for the selected installer; the
+  downloader verifies SHA-256 and the detached minisign signature before
+  opening the installer.
+- The Windows release job now signs `dist/*.exe` with the Tauri signer using
+  `TAURI_SIGNING_PRIVATE_KEY` and refuses to publish an unsigned updater.
+- Core tests: 19 passing. Silent execution/restart is still not implemented;
+  the signed installer is opened for the user.
+
 ## Cross-platform packaging (round 24)
 
 - CI now installs cargo-packager on macOS/Linux and verifies the outputs:

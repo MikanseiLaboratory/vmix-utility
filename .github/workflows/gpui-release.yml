@@ -35,6 +35,19 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path target/release/vmix-utility-gpui.exe -DestinationPath dist/vmix-utility-3.0.0-windows-x64-portable.zip -Force
+      - name: Sign update installer
+        shell: pwsh
+        working-directory: app-gpui
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is not configured; refusing to publish an unsigned updater."
+          }
+          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            npx --yes @tauri-apps/cli@latest signer sign $_.FullName
+          }
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:

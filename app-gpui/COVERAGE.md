@@ -76,7 +76,7 @@ actions.
 | `get_video_list_windows_diagnostic` | Not needed: windows open directly; no registry diagnostic | N/A |
 | `check_for_updates` | GitHub latest release check | 完了 |
 | `get_update_info` | `UpdateInfo` in Updates tab | 完了 |
-| `install_update` | Asset download + open installer | 一部（署名・サイレント未対応） |
+| `install_update` | SHA-256 + minisign asset verification, then open installer | 一部（サイレント未対応） |
 | `get_network_interfaces_command` | Core scanner | 完了 |
 | `scan_network_for_vmix_command` | Connections network scan | 完了 |
 | `should_show_donation_prompt` | 30-day config logic | 完了 |
@@ -92,7 +92,7 @@ actions.
 | Native dialogs | `rfd` log export on a worker thread | 完了 |
 | Single instance | `single-instance` + Win32 focus existing | 完了 |
 | Prevent defaults | No webview; not needed | 廃止 |
-| Auto-update | GitHub check + asset download/open | 一部（署名/feed） |
+| Auto-update | GitHub check + signed asset download/open | 一部（サイレント） |
 | Tray menu | Native Win32 `Shell_NotifyIcon` (Show/Quit) | Windows 完了 |
 | Close to tray | Win32 hide + tray/second-instance restore | Windows 完了 |
 | VideoList popout | GPUI secondary window with live 2s refresh | 完了 |
@@ -128,15 +128,16 @@ actions.
   seek/transport/marks (including Space/arrow/mark keys), shortcut
   URL/Script/copy/batch/Send, Multiview `/` and `/ws`.
 - Blank creation: 1 Black Blank via the UI (35 → 36 inputs), removed again → 35.
-- Update download verifies the GitHub asset `digest` (sha256) when provided.
+- Update download verifies the GitHub asset `digest` (sha256) when provided and
+  requires a detached minisign signature (`.sig`) for the installer.
 - Native tray: NIM_ADD, close-to-tray, second-instance restore, tray Quit.
 - Native save dialog: opens while the app continues (worker thread).
 - Language pack: German `de.json` loaded without rebuild.
-- Core tests: 18 passing (`cargo test -p vmix-utility-core`).
+- Core tests: 19 passing (`cargo test -p vmix-utility-core`).
 
 ## 7. Known gaps / next work
 
-1. Signed updater feed and silent install.
+1. Silent installer execution (signature verification is implemented).
 2. macOS/Linux tray runtime and signed/notarized packages.
 3. —
 5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11

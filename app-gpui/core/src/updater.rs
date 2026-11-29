@@ -6,6 +6,9 @@
 
 use serde::Deserialize;
 
+/// v2/v3 updater public key (minisign).
+const UPDATE_PUBKEY: &str = "RWQSb97KBBvqC5+FfrM9TKv3GhdNnWwRG2zJrzmwzhQpz19UxgAgkKPp";
+
 const LATEST_RELEASE: &str =
     "https://api.github.com/repos/MikanseiLaboratory/vmix-utility/releases/latest";
 
@@ -20,6 +23,8 @@ pub struct UpdateInfo {
     pub download_url: Option<String>,
     /// GitHub asset digest, e.g. `sha256:...`.
     pub download_checksum: Option<String>,
+    /// Detached minisign signature for the installer, when published.
+    pub download_signature_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,15 +72,28 @@ pub async fn check(current: &str) -> Result<UpdateInfo, String> {
         .trim_start_matches('v')
         .to_string();
     let available = version_tuple(&latest) > version_tuple(current);
+    let installer = select_installer(&release.assets);
     Ok(UpdateInfo {
         current: current.to_string(),
         latest,
         available,
         notes: release.body,
         url: release.html_url,
-        download_url: select_installer(&release.assets).map(|asset| asset.browser_download_url.clone()),
-        download_checksum: select_installer(&release.assets).and_then(|asset| asset.digest.clone()),
+        download_url: installer.map(|asset| asset.browser_download_url.clone()),
+        download_checksum: installer.and_then(|asset| asset.digest.clone()),
+        download_signature_url: installer.and_then(|asset| select_signature(&release.assets, asset)),
     })
+}
+
+fn select_signature(assets: &[ReleaseAsset], installer: &ReleaseAsset) -> Option<String> {
+    let names = [
+        format!("{}.sig", installer.name),
+        format!("{}.minisig", installer.name),
+    ];
+    assets
+        .iter()
+        .find(|asset| names.iter().any(|name| name == &asset.name))
+        .map(|asset| asset.browser_download_url.clone())
 }
 
 fn select_installer(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
@@ -99,7 +117,11 @@ fn select_installer(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
 
 /// Download the installer to a temporary directory. Signature verification is
 /// intentionally left to the release pipeline for now.
-pub async fn download(url: &str, checksum: Option<&str>) -> Result<std::path::PathBuf, String> {
+pub async fn download(
+    url: &str,
+    checksum: Option<&str>,
+    signature_url: Option<&str>,
+) -> Result<std::path::PathBuf, String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!("vmix-utility/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -119,6 +141,32 @@ pub async fn download(url: &str, checksum: Option<&str>) -> Result<std::path::Pa
         .bytes()
         .await
         .map_err(|error| format!("Read update: {error}"))?;
+    let signature = match signature_url {
+        Some(signature_url) => {
+            let response = client
+                .get(signature_url)
+                .send()
+                .await
+                .map_err(|error| format!("Download update signature: {error}"))?;
+            if !response.status().is_success() {
+                return Err(format!(
+                    "Download update signature returned {}",
+                    response.status().as_u16()
+                ));
+            }
+            Some(
+                response
+                    .text()
+                    .await
+                    .map_err(|error| format!("Read update signature: {error}"))?,
+            )
+        }
+        None => None,
+    };
+    match signature.as_deref() {
+        Some(signature) => verify_minisign(&bytes, signature)?,
+        None => return Err("Update is not signed".to_string()),
+    }
     if let Some(checksum) = checksum {
         if let Some(expected) = checksum.strip_prefix("sha256:") {
             use sha2::{Digest, Sha256};
@@ -141,6 +189,16 @@ pub async fn download(url: &str, checksum: Option<&str>) -> Result<std::path::Pa
     let path = directory.join(name);
     std::fs::write(&path, &bytes).map_err(|error| format!("Write update: {error}"))?;
     Ok(path)
+}
+
+fn verify_minisign(data: &[u8], signature: &str) -> Result<(), String> {
+    let public_key = minisign_verify::PublicKey::from_base64(UPDATE_PUBKEY)
+        .map_err(|error| format!("Update public key: {error}"))?;
+    let signature = minisign_verify::Signature::decode(signature.trim())
+        .map_err(|error| format!("Update signature: {error}"))?;
+    public_key
+        .verify(data, &signature, true)
+        .map_err(|error| format!("Update signature mismatch: {error}"))
 }
 
 fn version_tuple(version: &str) -> (u64, u64, u64) {
@@ -175,6 +233,12 @@ mod tests {
         assert_eq!(version_tuple("3.0.0"), (3, 0, 0));
         assert_eq!(version_tuple("v3.1.2-beta.1"), (3, 1, 2));
         assert_eq!(version_tuple("garbage"), (0, 0, 0));
+    }
+
+    #[test]
+    fn public_key_parses() {
+        assert!(minisign_verify::PublicKey::from_base64(super::UPDATE_PUBKEY).is_ok());
+        assert!(minisign_verify::PublicKey::from_base64("not a key").is_err());
     }
 
     #[test]

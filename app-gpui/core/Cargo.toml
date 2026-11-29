@@ -17,6 +17,7 @@ reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+minisign-verify = "0.3"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "fs", "sync", "net"] }
 urlencoding = "2.1"
 vmix-rs = { version = "=0.2.4", features = ["full"] }
