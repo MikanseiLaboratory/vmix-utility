@@ -3,8 +3,9 @@
 Environment: Windows 11, vMix 30.0.0.25 Pro, `127.0.0.1:8088`,
 `app-gpui` on `feat/gpui-v3`, locale `ja`.
 
-The automated checks are `cargo test -p vmix-utility-core` (18 tests) and the
-GPUI CI build on Windows/macOS/Linux. This file records the manual checks that
+The automated checks are `cargo test -p vmix-utility-core` (18 tests), the
+GPUI CI build on Windows/macOS/Linux, and macOS `.app` / Linux `.deb`
+packaging in CI. This file records the manual checks that
 need a live vMix instance or a desktop session.
 
 ## Status

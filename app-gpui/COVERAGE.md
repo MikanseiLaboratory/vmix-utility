@@ -22,7 +22,7 @@ links and full license text.
 | Tray / close-to-tray | 2 | Windows | macOS/Linux |
 | HTTP/WS + Multiview | 1 | 1 | — |
 | Settings / config / i18n | 4 groups | 4 | — |
-| Packaging / CI | 5 | Windows NSIS; CI builds all three OSes | macOS/Linux packaging, signing |
+| Packaging / CI | 5 | Windows NSIS; macOS app and Linux deb build in CI/release | signing/notarization, tray runtime |
 | Desktop UX | — | Glass-like elevated surfaces, icon rail | native Mica unavailable |
 
 ## 1. Pages
@@ -115,8 +115,8 @@ actions.
 | Platform | Status |
 | --- | --- |
 | Windows | NSIS installer built locally (`cargo-packager 0.11.8`), `gpui-ci.yml`, `gpui-release.yml` |
-| macOS | `cargo build` green in CI; runtime tray/packaging pending |
-| Linux | `cargo build` green in CI (X11/Wayland deps); runtime tray/packaging pending |
+| macOS | `.app` built/zipped in CI and release (unsigned); runtime tray pending |
+| Linux | `.deb` built in CI and release (X11/Wayland deps); runtime tray pending |
 
 - Installer is unsigned.
 - `install_update` downloads and opens the installer; it does not silently
@@ -137,7 +137,7 @@ actions.
 ## 7. Known gaps / next work
 
 1. Signed updater feed and silent install.
-2. macOS/Linux tray + packaging.
+2. macOS/Linux tray runtime and signed/notarized packages.
 3. —
 5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
    exposes no Mica API).

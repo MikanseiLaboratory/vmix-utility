@@ -105,6 +105,16 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Cross-platform packaging (round 24)
+
+- CI now installs cargo-packager on macOS/Linux and verifies the outputs:
+  macOS `.app` and Linux `.deb` both build successfully.
+- The release workflow gained macOS and Linux jobs: macOS app zip, Linux deb,
+  uploaded as artifacts and attached to the GitHub release.
+- Packages are unsigned; macOS notarization and Linux repository signing remain.
+- Remaining: native tray runtime on macOS/Linux, signed update feed, Mica,
+  final runtime QA and PR readiness.
+
 ## Cross-platform CI build (round 23)
 
 - Added macOS and Linux jobs to `gpui-ci.yml`; Linux installs the X11/Wayland/
