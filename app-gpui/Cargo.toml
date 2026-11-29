@@ -19,3 +19,20 @@ members = ["core"]
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_LibraryLoader"] }
+
+[package.metadata.packager]
+productName = "vmix-utility"
+description = "vMix connection, input, video list and shortcut utility"
+authors = ["MikanseiLaboratory"]
+publisher = "MikanseiLaboratory"
+homepage = "https://github.com/MikanseiLaboratory/vmix-utility"
+licenseFile = "../LICENSE"
+identifier = "com.flowingspdg.vmix-utility"
+binariesDir = "target/release"
+beforePackagingCommand = "cargo build --release"
+binaries = [{ path = "vmix-utility-gpui", main = true }]
+icons = ["assets/icon.ico", "assets/icon-128.png"]
+formats = ["nsis"]
+
+[package.metadata.packager.nsis]
+installerIcon = "assets/icon.ico"

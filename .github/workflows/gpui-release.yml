@@ -24,13 +24,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app-gpui
-      - name: Install NSIS
-        run: choco install nsis -y --no-progress
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked
       - name: Build installer
         working-directory: app-gpui
-        run: cargo packager --formats nsis --out-dir dist
+        run: cargo packager --release --formats nsis --out-dir dist
       - name: Package portable build
         working-directory: app-gpui
         shell: pwsh

@@ -111,8 +111,10 @@
   (including `gpui-v` tags), release notes/url; 17 core tests pass.
 - Settings → Updates: current version, automatic check 1.5 s after launch,
   manual Check, status and Open release. Verified "最新版です（v3.0.0）。".
-- Windows packaging/CI: `Packager.toml` (NSIS, icons), `gpui-ci.yml` (test/build)
-  and `gpui-release.yml` (NSIS installer, portable zip, GitHub release).
+- Windows packaging/CI: `[package.metadata.packager]` (NSIS, icons), `gpui-ci.yml`
+  (test/build) and `gpui-release.yml` (NSIS installer, portable zip, release).
+  Locally built `dist/vmix-utility-gpui_3.0.0_x64-setup.exe` (8.8 MB) with
+  cargo-packager 0.11.8; the installer is unsigned.
 - Signed automatic installation and the v2→v3 feed bridge remain.
 
 ## Secondary windows (round 12)

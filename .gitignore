@@ -20,3 +20,5 @@ server/vMixMultiview/*
 # Local AI tooling state
 .cursor/
 .serena/
+# GPUI package output
+/app-gpui/dist/

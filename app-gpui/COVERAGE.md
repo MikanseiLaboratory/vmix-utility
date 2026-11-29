@@ -162,7 +162,7 @@ The Multiview browser UI and the WebSocket contract are **not** ported to GPUI; 
 | Linux | AppImage / deb / rpm + `.sig` | AppImage / deb / rpm |
 | Updater feed | `latest.json` (Tauri minisign) | v3 signed feed (`gpui-auto-update`) + v2-compatible bridge |
 | v2 → v3 update | Tauri updater only understands its own artifacts | Add a v2.5.x transitional "download/run v3 installer" updater, or make v3 artifacts Tauri-updater compatible |
-| CI | `test-build.yml` (matrix) + `release.yml` (tag) | `gpui-ci.yml` + `gpui-release.yml` (Windows NSIS) | 実装済み（Windows） |
+| CI | `test-build.yml` (matrix) + `release.yml` (tag) | `gpui-ci.yml` + `gpui-release.yml` (Windows NSIS, locally verified) | 実装済み（Windows） |
 | Discord notify | `discord-notify.yml` | Keep |
 
 ## 7. Non-functional coverage
