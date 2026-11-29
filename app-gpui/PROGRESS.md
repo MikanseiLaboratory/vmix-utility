@@ -136,10 +136,15 @@
   Verified by launching a second process: only one app instance remained.
 - Selection states: setting and chip controls now use an accent border and
   foreground when selected (9 controls).
-- Tray: `gpui-tray 0.3` compiles against the current GPUI, but at runtime
-  `Shell_NotifyIconW` (NIM_ADD) fails even with a simple 16x16 icon and when
-  created during app startup. The experiment was reverted. Tray needs a native
-  Win32 `Shell_NotifyIcon` implementation (or a fixed tray crate).
+- Tray: native Windows notification area icon (`tray_win.rs`) using a hidden
+  Win32 window, `Shell_NotifyIconW`, Show/Quit menu items and a dedicated
+  message-loop thread. Close-to-tray hides the window; the tray Show item or a
+  second launch restores it.
+  - Verified NIM_ADD, close→hidden, second-launch restore and WM_COMMAND Quit.
+  - The earlier `gpui-tray` failure was a Low integrity label on the DSH-built
+    exe (Win32 error 5), not a GPUI incompatibility. Local testing needs
+    `icacls <exe> /setintegritylevel Medium`; packaged releases are unaffected.
+  - Windows only for now; macOS/Linux tray remains.
 
 ## UI/UX overhaul (current)
 

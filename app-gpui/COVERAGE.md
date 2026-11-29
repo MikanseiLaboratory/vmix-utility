@@ -28,7 +28,7 @@
 | Secondary windows | 2 | 2 | 0 |
 | Tauri commands | 33 | 33 | 0 |
 | Tauri plugins | 5 | 5 | 0 |
-| Tray / close-to-tray | 2 | 2 | 0 (gpui-tray runtime Shell_NotifyIconW failure; native tray pending) |
+| Tray / close-to-tray | 2 | 2 | Windows native tray + close-to-tray verified; macOS/Linux pending |
 | HTTP/WS server + Multiview web | 1 | 1 | 0 (keep core) |
 | Settings / config | 4 groups | 4 | 0 |
 | Updater / packaging / CI | 5 | 5 | 0 |
@@ -120,7 +120,7 @@ All commands are currently Tauri `#[tauri::command]`; v3 replaces the IPC bounda
 | Single instance | `tauri-plugin-single-instance` (focus existing) | `single-instance` crate + GPUI focus | 置換予定 |
 | Browser defaults | `tauri-plugin-prevent-default` | Drop (no webview) | 廃止 |
 | Tray menu | Tauri `TrayIconBuilder` (Show / Check Update / Quit) | `gpui-tray` (Windows Shell_NotifyIcon, macOS AppKit, Linux SNI) | 置換予定 |
-| Close to tray | `WindowEvent::CloseRequested` hides window | GPUI window close handler | 未着手 |
+| Close to tray | `WindowEvent::CloseRequested` hides window | Win32 hide + tray restore (Windows) | 実装済み（Windows） |
 | Multi-window | Webview windows: main / list manager / video lists | GPUI `open_window` + shared entities | 未着手 |
 | Window/state events | Tauri `emit` / `listen` | GPUI entities + channels | 未着手 |
 
@@ -175,7 +175,7 @@ The Multiview browser UI and the WebSocket contract are **not** ported to GPUI; 
 | Memory usage | Webview baseline | Lower target; measure RSS at idle and under polling | Benchmark vs v2 |
 | Startup | Tauri | Measure cold start | Benchmark |
 | Glass / Mica | No | GPUI + `gpui-kit` Mica / vibrancy | POC on Win11 |
-| Tray | Tauri tray | `gpui-tray` | POC |
+| Tray | Tauri tray | Native Win32 `Shell_NotifyIcon` | Windows 実装済み |
 | Accessibility | MUI | GPUI accessibility (limited) | Review |
 
 ## 8. Verification method
