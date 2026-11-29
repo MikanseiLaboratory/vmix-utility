@@ -670,6 +670,54 @@ const VideoSeeker = () => {
     [frameMs, patchVideo, readPosition, selectedVideo, send, settle, waitForFrameWorker],
   );
 
+  /**
+   * Jump to `targetMs` with a single SetPosition.
+   *
+   * vMix snaps to the previous keyframe, so this is intentionally the cheap
+   * path used when a scrub is released. Deliberate frame jumps and marks use
+   * seekToExact, which plays the remainder to reach the requested frame.
+   */
+  const seekOnce = useCallback(
+    async (videoKey: string, targetMs: number, token: number): Promise<number> => {
+      const video = selectedVideo;
+      if (!video) {
+        return targetMs;
+      }
+      const target = Math.max(0, Math.min(video.duration_ms, Math.round(targetMs)));
+      const holdUntil = Date.now() + JOG_STATE_HOLD_MS;
+      busyKeyRef.current = videoKey;
+      stateHoldRef.current = { key: videoKey, state: 'Paused', until: holdUntil };
+      landingCountRef.current += 1;
+      setLanding(true);
+      try {
+        await waitForFrameWorker();
+        if (video.state !== 'Paused') {
+          await send('Pause', { Input: videoKey });
+          patchVideo(videoKey, { state: 'Paused' });
+        }
+        await send('SetPosition', { Input: videoKey, Value: seekMillis(target) });
+        await settle();
+        if (token !== landingTokenRef.current) {
+          return latestPositionRef.current;
+        }
+        const actual = (await readPosition(videoKey)) ?? target;
+        latestPositionRef.current = actual;
+        patchVideo(videoKey, { position_ms: actual, state: 'Paused' });
+        return actual;
+      } finally {
+        busyKeyRef.current = null;
+        landingCountRef.current = Math.max(0, landingCountRef.current - 1);
+        if (landingCountRef.current === 0) {
+          setLanding(false);
+        }
+        if (stateHoldRef.current?.until === holdUntil) {
+          stateHoldRef.current = null;
+        }
+      }
+    },
+    [patchVideo, readPosition, selectedVideo, send, settle, waitForFrameWorker],
+  );
+
   /** Let a cancelled exact seek finish its current playback chunk and pause. */
   const waitForLanding = useCallback(async () => {
     for (let attempt = 0; attempt < 60 && landingCountRef.current > 0; attempt += 1) {
@@ -1016,7 +1064,7 @@ const VideoSeeker = () => {
       // command of the gesture; the readout stays pinned until it lands.
       const token = ++landingTokenRef.current;
       void enqueueSeek(async () => {
-        await seekToExact(video.key, state.target, token);
+        await seekOnce(video.key, state.target, token);
         if (token === landingTokenRef.current) {
           setDragValue(null);
         }
@@ -1030,7 +1078,7 @@ const VideoSeeker = () => {
         setSwipePx(0);
       }
     }, 220);
-  }, [enqueueSeek, selectedVideo, seekToExact]);
+  }, [enqueueSeek, selectedVideo, seekOnce]);
 
 
   if (connectedConnections.length === 0) {
@@ -1146,7 +1194,7 @@ const VideoSeeker = () => {
                   const next = value as number;
                   const token = ++landingTokenRef.current;
                   void enqueueSeek(async () => {
-                    await seekToExact(selectedVideo.key, next, token);
+                    await seekOnce(selectedVideo.key, next, token);
                     if (token === landingTokenRef.current) {
                       setDragValue(null);
                     }
