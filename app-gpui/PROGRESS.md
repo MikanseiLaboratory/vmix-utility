@@ -6,6 +6,20 @@
 
 ## Done
 
+- **Live vMix vertical slice (verified 2026-11-30)** against vMix 30.0.0.25 Pro:
+  - Loads the existing v2 `config.json` (same path/schema).
+  - Connects to 127.0.0.1:8088 and shows Connected, version/edition, preset,
+    PGM/PVW.
+  - Input Manager lists all 34 inputs with number/title/type/state.
+  - Logs page reads the in-memory core buffer.
+- `core`: `config.rs`, `logging.rs`, `vmix.rs`, `service.rs`
+  - v2-compatible config load/save and default config.
+  - ConnectionManager: connect/disconnect, parallel status, inputs, video
+    lists, runtime state, send function, SelectIndex.
+  - `Core` service saves the connection list after changes.
+- GPUI: Tokio runtime, unbounded event channel, GPUI event loop, 750ms
+  status poller, Connections/Inputs/Logs pages.
+
 - `app-gpui` GPUI shell with 10-page navigation, Japanese labels, compact
   layout, dark theme, and window title. Verified on Windows 11.
 - UI foundation moved to `gpui-kit 0.11.0` (GPUI 0.3.14 base) for the
@@ -23,9 +37,11 @@
 
 ## In progress
 
-- Core service: config load/save, connection manager, runtime state, logging
-  buffer, auto-refresh polling.
-- GPUI/Tokio bridge and app state.
+- Connections: add/edit/delete, network scan, labels, auto-refresh UI.
+- Input Manager: search/select/add/remove actions.
+- List Manager, Video Seeker, Settings, Shortcut Generator, Blank Generator,
+  Multiview, About.
+- Tray, HTTP/WS server, updater, packaging.
 
 ## Next tasks
 

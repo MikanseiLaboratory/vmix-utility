@@ -33,6 +33,19 @@
 | Settings / config | 4 groups | 4 | 0 |
 | Updater / packaging / CI | 5 | 5 | 0 |
 
+### Implementation snapshot (2026-11-30)
+
+| Area | State |
+| --- | --- |
+| Core config / connection manager / logging | ✅ Live |
+| Connections page | 🚧 List, connect/disconnect, status, version/preset, PGM/PVW |
+| Input Manager | 🚧 Live table (34 inputs verified) |
+| Logs | 🚧 Basic in-memory view |
+| Other pages | ⬜ Placeholder |
+| Tray / HTTP server / updater / packaging | ⬜ Not started |
+
+Verified against vMix 30.0.0.25 Pro on 127.0.0.1:8088.
+
 ## 1. Pages
 
 | # | v2 page | Main v2 features | v3 approach | Status |

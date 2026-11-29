@@ -7,5 +7,7 @@ publish = false
 [dependencies]
 gpui-kit = "0.11.0"
 vmix-utility-core = { path = "core" }
+env_logger = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
 [workspace]
 members = ["core"]
