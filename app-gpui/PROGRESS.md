@@ -105,6 +105,15 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Video Seeker timeline (round 8)
+
+- Added a normalized 0..1000 timeline slider with a `SliderEvent` subscription.
+- The thumb follows the polled playhead; while dragging it shows a preview time
+  and suppresses polled thumb updates; Release seeks to the mapped position.
+- Verified on vMix 30 input 34: clicking 50% moved 12.946 s to 10.944 s (vMix
+  snapped to a keyframe) and the thumb followed the actual position.
+- Keyboard shortcuts (Space / arrows / I/O) remain to be implemented.
+
 ## Desktop integration (round 7)
 
 - Single instance: `single-instance` guards

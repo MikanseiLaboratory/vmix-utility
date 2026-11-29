@@ -42,7 +42,7 @@
 | Input Manager | 🚧 Live table, rename/delete; search/copy/sort pending |
 | Logs | 🚧 Basic in-memory view with config/connect logs |
 | List Manager | 🚧 VideoLists/items/SelectIndex; popout and host selector pending |
-| Video Seeker | 🚧 Transport/seek/Mark In/Out/frame marks; slider and keyboard pending |
+| Video Seeker | 🚧 Timeline slider, transport/seek/Mark In/Out/frame marks; keyboard pending |
 | Settings / About | 🚧 Config UI and links; save/theme verification pending |
 | HTTP/WS + Multiview | ✅ Ported server, startup/Save apply, GPUI Multiview, live WS snapshot |
 | Blank Generator | 🚧 Black/Transparent bulk AddInput; creation QA pending |

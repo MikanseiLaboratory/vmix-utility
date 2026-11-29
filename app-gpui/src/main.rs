@@ -1,4 +1,5 @@
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -128,6 +129,10 @@ struct Shell {
     selected_video_key: Option<String>,
     seek_frame: Entity<InputState>,
     mark_frame: Entity<InputState>,
+    seek_slider: Entity<SliderState>,
+    _seek_subscription: gpui_kit::Subscription,
+    seek_dragging: bool,
+    seek_preview_permille: Option<f32>,
     marking: bool,
     toast: Option<String>,
     settings_ip: Entity<InputState>,
@@ -181,6 +186,33 @@ impl Shell {
         let input_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search inputs"));
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
+        let seek_slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(1000.0)
+                .step(1.0)
+                .default_value(0.0)
+        });
+        let seek_subscription = cx.subscribe(&seek_slider, |this, _emitter, event: &SliderEvent, cx| {
+            match event {
+                SliderEvent::Change(value) => {
+                    this.seek_dragging = true;
+                    this.seek_preview_permille = Some(value.end());
+                    cx.notify();
+                }
+                SliderEvent::Release(value) => {
+                    this.seek_dragging = false;
+                    let permille = value.end().clamp(0.0, 1000.0);
+                    if let Some(video) = this.selected_video() {
+                        let target =
+                            (video.duration_ms as f32 * permille / 1000.0).round() as i64;
+                        this.seek_to_ms(target);
+                    }
+                    this.seek_preview_permille = None;
+                    cx.notify();
+                }
+            }
+        });
         let settings_ip = cx.new(|cx| {
             InputState::new(window, cx).default_value(settings.default_vmix_ip.clone())
         });
@@ -292,6 +324,10 @@ impl Shell {
             selected_video_key: None,
             seek_frame,
             mark_frame,
+            seek_slider,
+            _seek_subscription: seek_subscription,
+            seek_dragging: false,
+            seek_preview_permille: None,
             marking: false,
             toast: None,
             settings_ip,
@@ -1835,8 +1871,19 @@ impl Shell {
             }))
     }
 
-    fn render_seeker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_seeker(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
+        if let Some(video) = self.selected_video() {
+            if !self.seek_dragging {
+                let ratio = (video.position_ms as f32 / video.duration_ms.max(1) as f32)
+                    .clamp(0.0, 1.0)
+                    * 1000.0;
+                let current = self.seek_slider.read(cx).value().end();
+                if (current - ratio).abs() > 0.5 {
+                    self.seek_slider.update(cx, |state, cx| state.set_value(ratio, window, cx));
+                }
+            }
+        }
         let video = self.selected_video().cloned();
         let videos = self
             .vmix_runtime
@@ -1990,6 +2037,34 @@ impl Shell {
                                         .text_color(if running { p.success } else { p.muted_fg })
                                         .child(if running { "Playing" } else { "Paused" }),
                                 ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .justify_between()
+                                        .text_sm()
+                                        .text_color(p.muted_fg)
+                                        .child(format!(
+                                            "{} / {}",
+                                            format_ms(if self.seek_dragging {
+                                                self.seek_preview_permille
+                                                    .map(|value| {
+                                                        (duration as f32 * value / 1000.0) as i64
+                                                    })
+                                                    .unwrap_or(position)
+                                            } else {
+                                                position
+                                            }),
+                                            format_ms(duration)
+                                        ))
+                                        .child(format!("frame {frame}")),
+                                )
+                                .child(Slider::new(&self.seek_slider).w_full()),
                         )
                         .child(
                             div()
@@ -3594,7 +3669,7 @@ impl Render for Shell {
                                         this.child(self.render_lists(cx))
                                     })
                                     .when(self.nav == PAGE_SEEKER, |this| {
-                                        this.child(self.render_seeker(cx))
+                                        this.child(self.render_seeker(window, cx))
                                     })
                                     .when(self.nav == PAGE_MULTIVIEW, |this| {
                                         this.child(self.render_multiview(cx))
