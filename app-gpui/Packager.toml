@@ -1,9 +1,16 @@
-[package]
 product_name = "vmix-utility"
 version = "3.0.0"
 description = "vMix connection, input, video list and shortcut utility"
 authors = ["MikanseiLaboratory"]
-license = "PolyForm Shield License 1.0.0"
+publisher = "MikanseiLaboratory"
+homepage = "https://github.com/MikanseiLaboratory/vmix-utility"
+license_file = "../LICENSE"
 identifier = "com.flowingspdg.vmix-utility"
-binaries = [{ path = "target/release/vmix-utility-gpui", main = true }]
+binaries_dir = "target/release"
+out_dir = "dist"
+binaries = [{ path = "vmix-utility-gpui", main = true }]
 icons = ["assets/icon.ico", "assets/icon-128.png"]
+formats = ["nsis"]
+
+[nsis]
+installer_icon = "assets/icon.ico"
