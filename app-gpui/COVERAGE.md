@@ -76,7 +76,7 @@ actions.
 | `get_video_list_windows_diagnostic` | Not needed: windows open directly; no registry diagnostic | N/A |
 | `check_for_updates` | GitHub latest release check | 完了 |
 | `get_update_info` | `UpdateInfo` in Updates tab | 完了 |
-| `install_update` | SHA-256 + minisign asset verification, then open installer | 一部（サイレント未対応） |
+| `install_update` | SHA-256 + minisign verification; opens or silently runs the installer | 完了（実更新は未実行） |
 | `get_network_interfaces_command` | Core scanner | 完了 |
 | `scan_network_for_vmix_command` | Connections network scan | 完了 |
 | `should_show_donation_prompt` | 30-day config logic | 完了 |
@@ -92,7 +92,7 @@ actions.
 | Native dialogs | `rfd` log export on a worker thread | 完了 |
 | Single instance | `single-instance` + Win32 focus existing | 完了 |
 | Prevent defaults | No webview; not needed | 廃止 |
-| Auto-update | GitHub check + signed asset download/open | 一部（サイレント） |
+| Auto-update | GitHub check + signed download; opt-in silent /S + quit | 完了（実更新は未実行） |
 | Tray menu | Native Win32 `Shell_NotifyIcon` (Show/Quit) | Windows 完了 |
 | Close to tray | Win32 hide + tray/second-instance restore | Windows 完了 |
 | VideoList popout | GPUI secondary window with live 2s refresh | 完了 |
@@ -137,8 +137,7 @@ actions.
 
 ## 7. Known gaps / next work
 
-1. Silent installer execution (signature verification is implemented).
-2. macOS/Linux tray runtime and signed/notarized packages.
+1. macOS/Linux tray runtime and signed/notarized packages.
 3. —
 5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
    exposes no Mica API).

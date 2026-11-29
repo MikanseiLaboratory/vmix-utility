@@ -621,6 +621,7 @@ struct Shell {
     update_download_url: Option<String>,
     update_download_checksum: Option<String>,
     update_signature_url: Option<String>,
+    update_silent_install: bool,
     log_search: Entity<InputState>,
     log_level_filter: String,
     marking: bool,
@@ -870,6 +871,7 @@ impl Shell {
             update_download_url: None,
             update_download_checksum: None,
             update_signature_url: None,
+            update_silent_install: false,
             log_search,
             log_level_filter: "all".to_string(),
             marking: false,
@@ -1069,18 +1071,47 @@ impl Shell {
             AppEvent::UpdateDownloaded(result) => {
                 self.update_downloading = false;
                 match result {
-                    Ok(path) => match open::that(&path) {
-                        Ok(()) => {
-                            self.toast = Some(self.tr("Installer launched"));
-                            self.error = None;
+                    Ok(path) => {
+                        if self.update_silent_install {
+                            let mut command = if path
+                                .extension()
+                                .and_then(|extension| extension.to_str())
+                                == Some("msi")
+                            {
+                                let mut command = std::process::Command::new("msiexec");
+                                command.arg("/i").arg(&path).arg("/qn");
+                                command
+                            } else {
+                                let mut command = std::process::Command::new(&path);
+                                command.arg("/S");
+                                command
+                            };
+                            match command.spawn() {
+                                Ok(_) => {
+                                    let _ = self.tx.send(AppEvent::QuitApp);
+                                }
+                                Err(error) => {
+                                    self.error = Some(self.tr_args(
+                                        "Update download failed: {error}",
+                                        &[("error", error.to_string())],
+                                    ));
+                                }
+                            }
+                        } else {
+                            match open::that(&path) {
+                                Ok(()) => {
+                                    self.toast = Some(self.tr("Installer launched"));
+                                    self.error = None;
+                                }
+                                Err(error) => {
+                                    self.error = Some(self.tr_args(
+                                        "Update download failed: {error}",
+                                        &[("error", error.to_string())],
+                                    ));
+                                }
+                            }
                         }
-                        Err(error) => {
-                            self.error = Some(self.tr_args(
-                                "Update download failed: {error}",
-                                &[("error", error.to_string())],
-                            ));
-                        }
-                    },
+                    }
                     Err(error) => {
                         self.error = Some(self.tr_args(
                             "Update download failed: {error}",
@@ -4812,6 +4843,44 @@ impl Shell {
                                     }
                                     cx.notify();
                                 })),
+                        )
+                    })
+                    .when(self.update_download_url.is_some(), |this| {
+                        this.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .p_3()
+                                .rounded_lg()
+                                .bg(p.muted_bg)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .child(self.tr("Install silently after download")),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(p.muted_fg)
+                                                .child(self.tr(
+                                                    "The app exits and runs the verified installer silently.",
+                                                )),
+                                        ),
+                                )
+                                .child(
+                                    Switch::new("silent-update")
+                                        .checked(self.update_silent_install)
+                                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                            this.update_silent_install = *checked;
+                                            cx.notify();
+                                        })),
+                                ),
                         )
                     })
                     .when_some(self.update_url.clone(), |this, url| {

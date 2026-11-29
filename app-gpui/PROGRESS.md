@@ -105,6 +105,15 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Optional silent update install (round 26)
+
+- Updates tab exposes an opt-in "Install silently after download" switch.
+- A verified installer is launched with `/S` (NSIS) or `msiexec /qn` (MSI),
+  then QuitApp is queued so the app exits while the installer runs.
+- Default behavior remains opening the wizard. Real installation needs a newer
+  signed release; the branch and UI path are implemented but not executed.
+- Remaining: macOS/Linux tray runtime, Mica, final QA/PR readiness.
+
 ## Signed update artifacts (round 25)
 
 - Reused the v2 minisign public key for v3 update verification.
