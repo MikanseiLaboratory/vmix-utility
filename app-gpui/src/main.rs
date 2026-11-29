@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, div, px, rgb, size,
+    Window, WindowBounds, WindowOptions, div, px, size,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,6 +19,8 @@ use vmix_utility_core::types::{
     VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
 };
 use vmix_utility_core::Core;
+mod design;
+use design::{palette, Palette};
 
 const NAV_JA: [&str; 10] = [
     "接続",
@@ -46,6 +48,14 @@ const NAV_EN: [&str; 10] = [
     "About",
 ];
 
+const NAV_SHORT_JA: [&str; 10] = [
+    "接続", "SG", "Blank", "Input", "List", "Seek", "MV", "ログ", "設定", "情報",
+];
+
+const NAV_SHORT_EN: [&str; 10] = [
+    "Conn", "SG", "Blank", "Input", "List", "Seek", "MV", "Logs", "Set", "Info",
+];
+
 const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
 const PAGE_LISTS: usize = 4;
@@ -57,11 +67,6 @@ const PAGE_BLANK: usize = 2;
 const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
 
-const SIDEBAR: u32 = 0x171a21;
-const CARD: u32 = 0x171a21;
-const BORDER: u32 = 0x262c38;
-const MUTED: u32 = 0x8b93a7;
-const ACCENT: u32 = 0x2563eb;
 
 const REFRESH_OPTIONS: [(u64, &str); 5] = [
     (0, "Off"),
@@ -108,6 +113,7 @@ struct Shell {
     label_edit: Entity<InputState>,
     editing_label_host: Option<String>,
     input_edit: Entity<InputState>,
+    input_search: Entity<InputState>,
     editing_input_key: Option<String>,
     deleting_input_key: Option<String>,
     auto_refresh: HashMap<String, AutoRefreshConfig>,
@@ -172,6 +178,7 @@ impl Shell {
         let settings = core.config.settings();
         let logging = core.config.logging_config();
         let input_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New input name"));
+        let input_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search inputs"));
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
         let settings_ip = cx.new(|cx| {
@@ -211,6 +218,24 @@ impl Shell {
                 }
             }
         });
+
+        if let Some(host) = selected_host.clone() {
+            let initial_port = core
+                .config
+                .connections()
+                .first()
+                .map(|connection| connection.port)
+                .unwrap_or(8088);
+            let inputs_core = Arc::clone(&core);
+            let inputs_tx = tx.clone();
+            runtime.spawn(async move {
+                let result = inputs_core
+                    .connections
+                    .inputs(&host, Some(initial_port))
+                    .await;
+                let _ = inputs_tx.send(AppEvent::Inputs { host, result });
+            });
+        }
 
         let server_core = Arc::clone(&core);
         let server_tx = tx.clone();
@@ -252,6 +277,7 @@ impl Shell {
             label_edit,
             editing_label_host: None,
             input_edit,
+            input_search,
             editing_input_key: None,
             deleting_input_key: None,
             auto_refresh,
@@ -1019,6 +1045,7 @@ impl Shell {
     }
 
     fn render_connections(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         div()
             .flex()
             .flex_col()
@@ -1039,15 +1066,19 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .text_sm()
-                            .text_color(rgb(MUTED))
-                            .child(format!("{} configured", self.statuses.len())),
+                            .text_color(p.muted_fg)
+                            .child(if self.settings_locale == "en" {
+                                format!("{} configured", self.statuses.len())
+                            } else {
+                                format!("{} 件", self.statuses.len())
+                            }),
                     ),
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(p.muted_fg)
                     .child("vMix の接続を管理します。接続状態は 750ms ごとに更新されます。"),
             )
             .when_some(self.error.clone(), |this, error| {
@@ -1056,8 +1087,8 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x3b1d1d))
-                        .text_color(rgb(0xfca5a5))
+                        .bg(p.danger.alpha(0.15))
+                        .text_color(p.danger)
                         .child(error),
                 )
             })
@@ -1068,10 +1099,10 @@ impl Shell {
                     .gap_2()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .child(div().text_sm().text_color(rgb(MUTED)).child("Add connection"))
+                    .border_color(p.border)
+                    .child(div().text_sm().text_color(p.muted_fg).child("Add connection"))
                     .child(
                         div()
                             .flex()
@@ -1086,8 +1117,8 @@ impl Shell {
                                     .px_3()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(ACCENT))
-                                    .text_color(rgb(0xffffff))
+                                    .bg(p.accent)
+                                    .text_color(p.accent_fg)
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.add_connection(cx);
@@ -1119,9 +1150,9 @@ impl Shell {
                     .gap_2()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(
                         div()
                             .flex()
@@ -1141,7 +1172,7 @@ impl Shell {
                                     .child(
                                         div()
                                             .text_sm()
-                                            .text_color(rgb(MUTED))
+                                            .text_color(p.muted_fg)
                                             .child(format!("{}:{}", status.host, status.port)),
                                     ),
                             )
@@ -1150,9 +1181,9 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_full()
-                                    .bg(if connected { rgb(0x123524) } else { rgb(0x3b1d1d) })
+                                    .bg(if connected { p.success.alpha(0.15) } else { p.danger.alpha(0.15) })
                                     .text_sm()
-                                    .text_color(if connected { rgb(0x6ee7b7) } else { rgb(0xfca5a5) })
+                                    .text_color(if connected { p.success } else { p.danger })
                                     .child(if connected { "Connected" } else { "Disconnected" }),
                             )
                             .child(
@@ -1161,8 +1192,8 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(0x1f2937))
-                                    .text_color(rgb(0xe6e8ee))
+                                    .bg(p.muted_bg)
+                                    .text_color(p.text)
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.editing_label_host = Some(edit_host.clone());
@@ -1176,8 +1207,8 @@ impl Shell {
                                     .px_3()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if busy { rgb(0x374151) } else { rgb(ACCENT) })
-                                    .text_color(rgb(0xffffff))
+                                    .bg(if busy { p.muted_bg } else { p.accent })
+                                    .text_color(p.accent_fg)
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if busy {
@@ -1205,8 +1236,8 @@ impl Shell {
                                         .px_2()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x3b1d1d))
-                                        .text_color(rgb(0xfca5a5))
+                                        .bg(p.danger.alpha(0.15))
+                                        .text_color(p.danger)
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.disconnect(remove_host.clone());
@@ -1229,8 +1260,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(ACCENT))
-                                        .text_color(rgb(0xffffff))
+                                        .bg(p.accent)
+                                        .text_color(p.accent_fg)
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.save_label(label_host.clone(), cx);
@@ -1244,8 +1275,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.editing_label_host = None;
@@ -1261,7 +1292,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child("Auto refresh")
                             .children(REFRESH_OPTIONS.iter().enumerate().map(|(option_index, (duration, label))| {
                                 let selected = refresh.enabled && refresh.duration == *duration
@@ -1273,8 +1304,8 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
-                                    .text_color(if selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                                    .bg(if selected { p.selection } else { p.muted_bg })
+                                    .text_color(if selected { p.text } else { p.muted_fg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.set_auto_refresh(host.clone(), duration);
@@ -1286,7 +1317,7 @@ impl Shell {
                                 this.child(
                                     div()
                                         .text_xs()
-                                        .text_color(rgb(MUTED))
+                                        .text_color(p.muted_fg)
                                         .child(format!("current: {}ms", refresh.duration)),
                                 )
                             }),
@@ -1296,7 +1327,7 @@ impl Shell {
                             .flex()
                             .gap_4()
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child(format!(
                                 "vMix {} / {}",
                                 if status.version.is_empty() { "?" } else { &status.version },
@@ -1310,6 +1341,7 @@ impl Shell {
     }
 
     fn render_scan_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let selected = self.selected_interface.clone();
         div()
             .flex()
@@ -1317,23 +1349,23 @@ impl Shell {
             .gap_2()
             .p_3()
             .rounded_lg()
-            .bg(rgb(CARD))
+            .bg(p.surface)
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(p.border)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().text_sm().text_color(rgb(MUTED)).child("Network scan"))
+                    .child(div().text_sm().text_color(p.muted_fg).child("Network scan"))
                     .child(
                         div()
                             .id("scan-network")
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(if self.scanning { rgb(0x374151) } else { rgb(ACCENT) })
-                            .text_color(rgb(0xffffff))
+                            .bg(if self.scanning { p.muted_bg } else { p.accent })
+                            .text_color(p.accent_fg)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if !this.scanning {
@@ -1345,14 +1377,14 @@ impl Shell {
                     ),
             )
             .when(self.interfaces.is_empty(), |this| {
-                this.child(div().text_sm().text_color(rgb(MUTED)).child("ネットワークインターフェースを取得中…"))
+                this.child(div().text_sm().text_color(p.muted_fg).child("ネットワークインターフェースを取得中…"))
             })
             .when(
                 self.scan_performed
                     && !self.scanning
                     && self.scan_results.iter().filter(|result| result.is_vmix).count() == 0,
                 |this| {
-                    this.child(div().text_sm().text_color(rgb(MUTED)).child("vMix は見つかりませんでした。"))
+                    this.child(div().text_sm().text_color(p.muted_fg).child("vMix は見つかりませんでした。"))
                 },
             )
             .children(self.interfaces.iter().enumerate().map(|(index, interface)| {
@@ -1363,9 +1395,9 @@ impl Shell {
                     .px_2()
                     .py_1()
                     .rounded_md()
-                    .bg(if is_selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                    .bg(if is_selected { p.selection } else { p.muted_bg })
                     .text_sm()
-                    .text_color(if is_selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                    .text_color(if is_selected { p.text } else { p.muted_fg })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.selected_interface = Some(name.clone());
@@ -1388,7 +1420,7 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x11151c))
+                            .bg(p.background)
                             .child(
                                 div()
                                     .flex_1()
@@ -1398,7 +1430,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(MUTED))
+                                    .text_color(p.muted_fg)
                                     .child(format!("{} ms", result.response_time)),
                             )
                             .child(
@@ -1407,9 +1439,9 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(ACCENT))
+                                    .bg(p.accent)
                                     .text_sm()
-                                    .text_color(rgb(0xffffff))
+                                    .text_color(p.accent_fg)
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.add_host(
@@ -1426,6 +1458,18 @@ impl Shell {
     }
 
     fn render_inputs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        let query = self.input_search.read(cx).value().trim().to_lowercase();
+        let filtered: Vec<&VmixInput> = self
+            .inputs
+            .iter()
+            .filter(|input| {
+                query.is_empty()
+                    || input.title.to_lowercase().contains(&query)
+                    || input.input_type.to_lowercase().contains(&query)
+                    || input.number.to_string().contains(&query)
+            })
+            .collect();
         div()
             .flex()
             .flex_col()
@@ -1446,19 +1490,24 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .text_sm()
-                            .text_color(rgb(MUTED))
-                            .child(format!("{} inputs", self.inputs.len())),
+                            .text_color(p.muted_fg)
+                            .child(if query.is_empty() {
+                                format!("{} inputs", self.inputs.len())
+                            } else {
+                                format!("{} / {} inputs", filtered.len(), self.inputs.len())
+                            }),
                     )
+                    .child(div().w(px(260.)).child(Input::new(&self.input_search)))
                     .child(
                         div()
                             .id("refresh-inputs")
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x1f2937))
-                            .text_color(rgb(0xe6e8ee))
+                            .bg(p.muted_bg)
+                            .text_color(p.text)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.load_inputs();
@@ -1469,15 +1518,15 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(p.muted_fg)
                     .child("選択中の接続の入力を表示します。入力名の変更と削除ができます。"),
             )
             .child(
                 div()
                     .rounded_lg()
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(CARD))
+                    .border_color(p.border)
+                    .bg(p.surface)
                     .w_full()
                     .flex()
                     .flex_col()
@@ -1489,16 +1538,16 @@ impl Shell {
                             .px_3()
                             .py_2()
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .border_b_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(p.border)
                             .child(div().w(px(48.)).child("#"))
                             .child(div().w(px(360.)).child("Title"))
                             .child(div().w(px(100.)).child("Type"))
                             .child(div().w(px(80.)).child("State"))
                             .child(div().w(px(170.)).child("Actions")),
                     )
-                    .children(self.inputs.iter().map(|input| {
+                    .children(filtered.iter().map(|input| {
                         let rename_host = self.selected_host.clone().unwrap_or_default();
                         let remove_host = rename_host.clone();
                         let key = input.key.clone();
@@ -1512,7 +1561,7 @@ impl Shell {
                             .flex()
                             .flex_col()
                             .border_b_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(p.border)
                             .child(
                                 div()
                                     .flex()
@@ -1524,14 +1573,14 @@ impl Shell {
                                     .child(
                                         div()
                                             .w(px(48.))
-                                            .text_color(rgb(MUTED))
+                                            .text_color(p.muted_fg)
                                             .child(input.number.to_string()),
                                     )
                                     .child(div().w(px(360.)).overflow_hidden().whitespace_nowrap().truncate().child(input.title.clone()))
                                     .child(
                                         div()
                                             .w(px(100.))
-                                            .text_color(rgb(MUTED))
+                                            .text_color(p.muted_fg)
                                             .child(input.input_type.clone()),
                                     )
                                     .child(div().w(px(80.)).child(input.state.clone()))
@@ -1546,7 +1595,7 @@ impl Shell {
                                                     .px_2()
                                                     .py_1()
                                                     .rounded_md()
-                                                    .bg(rgb(0x1f2937))
+                                                    .bg(p.muted_bg)
                                                     .text_sm()
                                                     .cursor_pointer()
                                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1562,9 +1611,9 @@ impl Shell {
                                                     .px_2()
                                                     .py_1()
                                                     .rounded_md()
-                                                    .bg(if deleting { rgb(0x7f1d1d) } else { rgb(0x3b1d1d) })
+                                                    .bg(if deleting { p.danger.alpha(0.35) } else { p.danger.alpha(0.15) })
                                                     .text_sm()
-                                                    .text_color(rgb(0xfca5a5))
+                                                    .text_color(p.danger)
                                                     .cursor_pointer()
                                                     .on_click(cx.listener(move |this, _, _, cx| {
                                                         if deleting {
@@ -1598,8 +1647,8 @@ impl Shell {
                                                 .px_3()
                                                 .py_1()
                                                 .rounded_md()
-                                                .bg(rgb(ACCENT))
-                                                .text_color(rgb(0xffffff))
+                                                .bg(p.accent)
+                                                .text_color(p.accent_fg)
                                                 .cursor_pointer()
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.rename_input(
@@ -1618,8 +1667,8 @@ impl Shell {
                                                 .px_3()
                                                 .py_1()
                                                 .rounded_md()
-                                                .bg(rgb(0x1f2937))
-                                                .text_color(rgb(0xe6e8ee))
+                                                .bg(p.muted_bg)
+                                                .text_color(p.text)
                                                 .cursor_pointer()
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.editing_input_key = None;
@@ -1634,6 +1683,7 @@ impl Shell {
     }
 
     fn render_lists(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let host = self.selected_host.clone().unwrap_or_default();
         let port = self.selected_port();
         div()
@@ -1656,9 +1706,9 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child(format!("{} VideoLists", self.video_lists.len())),
                     )
                     .child(
@@ -1667,8 +1717,8 @@ impl Shell {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x1f2937))
-                            .text_color(rgb(0xe6e8ee))
+                            .bg(p.muted_bg)
+                            .text_color(p.text)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.load_video_lists();
@@ -1679,19 +1729,19 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(p.muted_fg)
                     .child("VideoList の項目を選択します。選択は vMix の SelectIndex で反映されます。"),
             )
             .when(self.selected_host.is_none(), |this| {
-                this.child(div().text_color(rgb(MUTED)).child("接続を選択してください。"))
+                this.child(div().text_color(p.muted_fg).child("接続を選択してください。"))
             })
             .when(self.video_lists_loading, |this| {
-                this.child(div().text_color(rgb(MUTED)).child("読み込み中…"))
+                this.child(div().text_color(p.muted_fg).child("読み込み中…"))
             })
             .when(
                 self.selected_host.is_some() && !self.video_lists_loading && self.video_lists.is_empty(),
                 |this| {
-                    this.child(div().text_color(rgb(MUTED)).child("VideoList が見つかりません。"))
+                    this.child(div().text_color(p.muted_fg).child("VideoList が見つかりません。"))
                 },
             )
             .children(self.video_lists.iter().map(|list| {
@@ -1707,9 +1757,9 @@ impl Shell {
                     .gap_2()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(
                         div()
                             .flex()
@@ -1724,7 +1774,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(MUTED))
+                                    .text_color(p.muted_fg)
                                     .child(format!(
                                         "#{} / {} items / selected {}",
                                         list.number,
@@ -1734,7 +1784,7 @@ impl Shell {
                             ),
                     )
                     .when(items.is_empty(), |this| {
-                        this.child(div().text_sm().text_color(rgb(MUTED)).child("項目がありません。"))
+                        this.child(div().text_sm().text_color(p.muted_fg).child("項目がありません。"))
                     })
                     .child(
                         div()
@@ -1752,19 +1802,19 @@ impl Shell {
                                     .py_1()
                                     .rounded_md()
                                     .bg(if selected {
-                                        rgb(0x123524)
+                                        p.success.alpha(0.15)
                                     } else if enabled {
-                                        rgb(0x1f2937)
+                                        p.muted_bg
                                     } else {
-                                        rgb(0x2a1d1d)
+                                        p.danger.alpha(0.1)
                                     })
                                     .text_sm()
                                     .text_color(if !enabled {
-                                        rgb(0x7a6a6a)
+                                        p.muted_fg
                                     } else if selected {
-                                        rgb(0x6ee7b7)
+                                        p.success
                                     } else {
-                                        rgb(0xe6e8ee)
+                                        p.text
                                     })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1783,6 +1833,7 @@ impl Shell {
     }
 
     fn render_seeker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let video = self.selected_video().cloned();
         let videos = self
             .vmix_runtime
@@ -1810,9 +1861,9 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child(format!("{} videos", videos.len())),
                     )
                     .child(
@@ -1821,8 +1872,8 @@ impl Shell {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x1f2937))
-                            .text_color(rgb(0xe6e8ee))
+                            .bg(p.muted_bg)
+                            .text_color(p.text)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.load_runtime();
@@ -1833,7 +1884,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(p.muted_fg)
                     .child("再生可能な入力のシーク、トランスポート、Mark In/Out を操作します。"),
             )
             .when_some(self.error.clone(), |this, error| {
@@ -1842,8 +1893,8 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x3b1d1d))
-                        .text_color(rgb(0xfca5a5))
+                        .bg(p.danger.alpha(0.15))
+                        .text_color(p.danger)
                         .child(error),
                 )
             })
@@ -1860,9 +1911,9 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_md()
-                            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                            .bg(if selected { p.selection } else { p.muted_bg })
                             .text_sm()
-                            .text_color(if selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                            .text_color(if selected { p.text } else { p.muted_fg })
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.selected_video_key = Some(key.clone());
@@ -1877,7 +1928,7 @@ impl Shell {
                     })),
             )
             .when(videos.is_empty(), |this| {
-                this.child(div().text_color(rgb(MUTED)).child("再生可能な入力がありません（duration > 0 の入力のみ表示）。"))
+                this.child(div().text_color(p.muted_fg).child("再生可能な入力がありません（duration > 0 の入力のみ表示）。"))
             })
             .when_some(video, |this, video| {
                 let position = video.position_ms;
@@ -1891,9 +1942,9 @@ impl Shell {
                         .gap_3()
                         .p_4()
                         .rounded_lg()
-                        .bg(rgb(CARD))
+                        .bg(p.surface)
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(p.border)
                         .child(
                             div()
                                 .flex()
@@ -1913,7 +1964,7 @@ impl Shell {
                                         .child(
                                             div()
                                                 .text_sm()
-                                                .text_color(rgb(MUTED))
+                                                .text_color(p.muted_fg)
                                                 .child(format!(
                                                     "{} / {}   frame {}   {}",
                                                     format_ms(position),
@@ -1928,9 +1979,9 @@ impl Shell {
                                         .px_2()
                                         .py_1()
                                         .rounded_full()
-                                        .bg(if running { rgb(0x123524) } else { rgb(0x1f2937) })
+                                        .bg(if running { p.success.alpha(0.15) } else { p.muted_bg })
                                         .text_sm()
-                                        .text_color(if running { rgb(0x6ee7b7) } else { rgb(MUTED) })
+                                        .text_color(if running { p.success } else { p.muted_fg })
                                         .child(if running { "Playing" } else { "Paused" }),
                                 ),
                         )
@@ -1945,8 +1996,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.seek_relative(-5000);
@@ -1960,8 +2011,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.seek_relative(-1000);
@@ -1975,8 +2026,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(ACCENT))
-                                        .text_color(rgb(0xffffff))
+                                        .bg(p.accent)
+                                        .text_color(p.accent_fg)
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if running {
@@ -1994,8 +2045,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.transport("Restart");
@@ -2009,8 +2060,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.seek_relative(1000);
@@ -2024,8 +2075,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.seek_relative(5000);
@@ -2046,8 +2097,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xe6e8ee))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.text)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.seek_to_frame(cx);
@@ -2058,7 +2109,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .text_sm()
-                                        .text_color(rgb(MUTED))
+                                        .text_color(p.muted_fg)
                                         .child(format!("playhead frame {frame}")),
                                 ),
                         )
@@ -2074,8 +2125,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0x6ee7b7))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.success)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.mark_at_playhead("in");
@@ -2089,8 +2140,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xfca5a5))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.danger)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.mark_at_playhead("out");
@@ -2104,8 +2155,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x3b1d1d))
-                                        .text_color(rgb(0xfca5a5))
+                                        .bg(p.danger.alpha(0.15))
+                                        .text_color(p.danger)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.reset_marks();
@@ -2116,7 +2167,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .text_sm()
-                                        .text_color(rgb(MUTED))
+                                        .text_color(p.muted_fg)
                                         .child(if self.marking { "marking…" } else { "" }),
                                 ),
                         )
@@ -2132,8 +2183,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0x6ee7b7))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.success)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.mark_at_frame("in", cx);
@@ -2147,8 +2198,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(0x1f2937))
-                                        .text_color(rgb(0xfca5a5))
+                                        .bg(p.muted_bg)
+                                        .text_color(p.danger)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.mark_at_frame("out", cx);
@@ -2160,7 +2211,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_sm()
-                                .text_color(rgb(MUTED))
+                                .text_color(p.muted_fg)
                                 .child("vMix はシーク時にキーフレームへスナップします。Mark は実際に到達したフレームに適用されます。"),
                         )
                         .when_some(self.toast.clone(), |this, toast| {
@@ -2169,8 +2220,8 @@ impl Shell {
                                     .px_3()
                                     .py_2()
                                     .rounded_md()
-                                    .bg(rgb(0x123524))
-                                    .text_color(rgb(0x6ee7b7))
+                                    .bg(p.success.alpha(0.15))
+                                    .text_color(p.success)
                                     .child(toast),
                             )
                         }),
@@ -2179,6 +2230,7 @@ impl Shell {
     }
 
     fn render_blank(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let host = self.selected_host.clone().unwrap_or_default();
         let port = self.selected_port();
         let max = MAX_TOTAL_INPUTS.saturating_sub(self.inputs.len());
@@ -2196,7 +2248,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(p.muted_fg)
                     .child("Black / Transparent の Blank 入力を一括作成します。"),
             )
             .child(
@@ -2206,9 +2258,9 @@ impl Shell {
                     .gap_1()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(0x3b2f1d))
+                    .bg(p.warning.alpha(0.15))
                     .text_sm()
-                    .text_color(rgb(0xfcd34d))
+                    .text_color(p.warning)
                     .child("vMix が応答しない場合があります。")
                     .child("一度に大量の入力を作成すると vMix がクラッシュする可能性があります。")
                     .child("作成数と実際の入力数が一致しない場合があります。"),
@@ -2219,13 +2271,13 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x3b1d1d))
-                        .text_color(rgb(0xfca5a5))
+                        .bg(p.danger.alpha(0.15))
+                        .text_color(p.danger)
                         .child(error),
                 )
             })
             .when(self.selected_host.is_none(), |this| {
-                this.child(div().text_color(rgb(MUTED)).child("接続を選択してください。"))
+                this.child(div().text_color(p.muted_fg).child("接続を選択してください。"))
             })
             .when(self.selected_host.is_some(), |this| {
                 this.child(
@@ -2235,9 +2287,9 @@ impl Shell {
                         .gap_3()
                         .p_4()
                         .rounded_lg()
-                        .bg(rgb(CARD))
+                        .bg(p.surface)
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(p.border)
                         .child(
                             div()
                                 .flex()
@@ -2251,7 +2303,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .text_sm()
-                                        .text_color(rgb(MUTED))
+                                        .text_color(p.muted_fg)
                                         .child(format!(
                                             "current {} inputs / max {}",
                                             self.inputs.len(),
@@ -2264,14 +2316,14 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(div().text_sm().text_color(rgb(MUTED)).child("Background"))
+                                .child(div().text_sm().text_color(p.muted_fg).child("Background"))
                                 .child(
                                     div()
                                         .id("blank-black")
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(if !self.blank_transparent { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                        .bg(if !self.blank_transparent { p.selection } else { p.muted_bg })
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.blank_transparent = false;
@@ -2285,7 +2337,7 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(if self.blank_transparent { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                        .bg(if self.blank_transparent { p.selection } else { p.muted_bg })
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.blank_transparent = true;
@@ -2306,8 +2358,8 @@ impl Shell {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(ACCENT))
-                                        .text_color(rgb(0xffffff))
+                                        .bg(p.accent)
+                                        .text_color(p.accent_fg)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.generate_blanks(cx);
@@ -2318,7 +2370,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .text_sm()
-                                        .text_color(rgb(MUTED))
+                                        .text_color(p.muted_fg)
                                         .child(format!("1〜{max} 個 / {bg}")),
                                 ),
                         )
@@ -2330,9 +2382,9 @@ impl Shell {
                                     .gap_2()
                                     .p_3()
                                     .rounded_md()
-                                    .bg(rgb(0x11151c))
+                                    .bg(p.background)
                                     .border_1()
-                                    .border_color(rgb(BORDER))
+                                    .border_color(p.border)
                                     .child(format!(
                                         "{} 個の {} Blank を {}:{} に作成します。",
                                         self.blank_count.read(cx).value(),
@@ -2350,8 +2402,8 @@ impl Shell {
                                                     .px_3()
                                                     .py_1()
                                                     .rounded_md()
-                                                    .bg(rgb(ACCENT))
-                                                    .text_color(rgb(0xffffff))
+                                                    .bg(p.accent)
+                                                    .text_color(p.accent_fg)
                                                     .cursor_pointer()
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.confirm_blanks(cx);
@@ -2365,7 +2417,7 @@ impl Shell {
                                                     .px_3()
                                                     .py_1()
                                                     .rounded_md()
-                                                    .bg(rgb(0x1f2937))
+                                                    .bg(p.muted_bg)
                                                     .cursor_pointer()
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.blank_confirm = false;
@@ -2377,7 +2429,7 @@ impl Shell {
                             )
                         })
                         .when(self.blank_generating, |this| {
-                            this.child(div().text_sm().text_color(rgb(MUTED)).child("作成中…"))
+                            this.child(div().text_sm().text_color(p.muted_fg).child("作成中…"))
                         })
                         .when_some(self.toast.clone(), |this, toast| {
                             this.child(
@@ -2385,8 +2437,8 @@ impl Shell {
                                     .px_3()
                                     .py_2()
                                     .rounded_md()
-                                    .bg(rgb(0x123524))
-                                    .text_color(rgb(0x6ee7b7))
+                                    .bg(p.success.alpha(0.15))
+                                    .text_color(p.success)
                                     .child(toast),
                             )
                         }),
@@ -2395,6 +2447,7 @@ impl Shell {
     }
 
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         div()
             .flex()
             .flex_col()
@@ -2416,8 +2469,8 @@ impl Shell {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(ACCENT))
-                            .text_color(rgb(0xffffff))
+                            .bg(p.accent)
+                            .text_color(p.accent_fg)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.save_settings(cx);
@@ -2432,8 +2485,8 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x123524))
-                        .text_color(rgb(0x6ee7b7))
+                        .bg(p.success.alpha(0.15))
+                        .text_color(p.success)
                         .child(toast),
                 )
             })
@@ -2444,9 +2497,9 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_lg().child("Appearance"))
                     .child(
                         div()
@@ -2454,7 +2507,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Theme"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Theme"))
                             .child(self.theme_chip("Auto", AppThemeMode::Auto, cx))
                             .child(self.theme_chip("Light", AppThemeMode::Light, cx))
                             .child(self.theme_chip("Dark", AppThemeMode::Dark, cx)),
@@ -2465,7 +2518,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Density"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Density"))
                             .child(self.density_chip("Compact", UIDensity::Compact, cx))
                             .child(self.density_chip("Comfortable", UIDensity::Comfortable, cx))
                             .child(self.density_chip("Spacious", UIDensity::Spacious, cx)),
@@ -2476,7 +2529,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Language"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Language"))
                             .child(self.locale_chip("System", "", cx))
                             .child(self.locale_chip("日本語", "ja", cx))
                             .child(self.locale_chip("English", "en", cx)),
@@ -2489,16 +2542,16 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_lg().child("Connection defaults"))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().w(px(140.)).text_sm().text_color(rgb(MUTED)).child("Default vMix IP"))
+                            .child(div().w(px(140.)).text_sm().text_color(p.muted_fg).child("Default vMix IP"))
                             .child(div().w(px(220.)).child(Input::new(&self.settings_ip)))
                             .child(div().w(px(90.)).child(Input::new(&self.settings_port))),
                     ),
@@ -2510,9 +2563,9 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_lg().child("HTTP server / Multiviewer"))
                     .child(
                         div()
@@ -2520,7 +2573,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("HTTP server"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("HTTP server"))
                             .child(self.bool_chip("http", "Enabled", self.settings_http_enabled, |this, cx| {
                                 this.settings_http_enabled = true;
                                 cx.notify();
@@ -2535,7 +2588,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().w(px(140.)).text_sm().text_color(rgb(MUTED)).child("Port / Bind"))
+                            .child(div().w(px(140.)).text_sm().text_color(p.muted_fg).child("Port / Bind"))
                             .child(div().w(px(90.)).child(Input::new(&self.settings_http_port)))
                             .child(div().w(px(220.)).child(Input::new(&self.settings_http_bind))),
                     )
@@ -2545,7 +2598,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Multiviewer"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Multiviewer"))
                             .child(self.bool_chip("multiview", "Enabled", self.settings_multiview_enabled, |this, cx| {
                                 this.settings_multiview_enabled = true;
                                 cx.notify();
@@ -2558,7 +2611,7 @@ impl Shell {
                     .child(
                         div()
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child("HTTP サーバの起動・停止は Web サーバ移植後に有効化します。"),
                     ),
             )
@@ -2569,9 +2622,9 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_lg().child("Logging"))
                     .child(
                         div()
@@ -2579,7 +2632,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Logging"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Logging"))
                             .child(self.bool_chip("logging", "Enabled", self.settings_log_enabled, |this, cx| {
                                 this.settings_log_enabled = true;
                                 cx.notify();
@@ -2595,7 +2648,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Level"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Level"))
                             .children(["error", "warn", "info", "debug", "trace"].iter().map(|level| {
                                 let selected = self.settings_log_level == *level;
                                 let level = level.to_string();
@@ -2605,7 +2658,7 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .bg(if selected { p.selection } else { p.muted_bg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.settings_log_level = level_for_click.clone();
@@ -2620,7 +2673,7 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(rgb(MUTED)).child("Save to file"))
+                            .child(div().w(px(140.)).text_color(p.muted_fg).child("Save to file"))
                             .child(self.bool_chip("logfile", "On", self.settings_log_file, |this, cx| {
                                 this.settings_log_file = true;
                                 cx.notify();
@@ -2635,7 +2688,7 @@ impl Shell {
                                     .px_3()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(0x1f2937))
+                                    .bg(p.muted_bg)
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.open_logs_directory();
@@ -2649,9 +2702,9 @@ impl Shell {
                 div()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -2659,7 +2712,7 @@ impl Shell {
                     .child(
                         div()
                             .text_sm()
-                            .text_color(rgb(MUTED))
+                            .text_color(p.muted_fg)
                             .child("自動更新は v3 updater（署名付きフィード）の実装後に有効化します。"),
                     ),
             )
@@ -2671,13 +2724,14 @@ impl Shell {
         value: AppThemeMode,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let p = palette(cx.theme());
         let selected = self.settings_theme == value;
         div()
             .id(format!("theme-{label}"))
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .bg(if selected { p.selection } else { p.muted_bg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_theme = value.clone();
@@ -2692,13 +2746,14 @@ impl Shell {
         value: UIDensity,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let p = palette(cx.theme());
         let selected = self.settings_density == value;
         div()
             .id(format!("density-{label}"))
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .bg(if selected { p.selection } else { p.muted_bg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_density = value.clone();
@@ -2713,13 +2768,14 @@ impl Shell {
         value: &'static str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let p = palette(cx.theme());
         let selected = self.settings_locale == value;
         div()
             .id(format!("locale-{label}"))
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .bg(if selected { p.selection } else { p.muted_bg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings_locale = value.to_string();
@@ -2736,18 +2792,20 @@ impl Shell {
         handler: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let p = palette(cx.theme());
         div()
             .id(format!("bool-{key}-{label}"))
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+            .bg(if selected { p.selection } else { p.muted_bg })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| handler(this, cx)))
             .child(label)
     }
 
     fn render_about(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let links = [
             ("GitHub repository", "https://github.com/MikanseiLaboratory/vmix-utility"),
             ("Mikansei Laboratory", "https://mikanseilaboratory.github.io/"),
@@ -2772,11 +2830,11 @@ impl Shell {
                     .gap_2()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_2xl().font_weight(gpui_kit::FontWeight::BOLD).child("vmix-utility"))
-                    .child(div().text_color(rgb(MUTED)).child(format!("v{} (GPUI / v3)", env!("CARGO_PKG_VERSION"))))
+                    .child(div().text_color(p.muted_fg).child(format!("v{} (GPUI / v3)", env!("CARGO_PKG_VERSION"))))
                     .child("vMix オペレーター向けのデスクトップユーティリティ。")
                     .child("GPUI Kit / Rust / vmix-rs"),
             )
@@ -2787,9 +2845,9 @@ impl Shell {
                     .gap_2()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().text_lg().child("Links"))
                     .children(links.iter().enumerate().map(|(index, (label, url))| {
                         let url = url.to_string();
@@ -2798,7 +2856,7 @@ impl Shell {
                             .px_3()
                             .py_2()
                             .rounded_md()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_url(&url);
@@ -2811,19 +2869,20 @@ impl Shell {
                 div()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .flex()
                     .flex_col()
                     .gap_1()
                     .child(div().text_lg().child("License"))
                     .child("PolyForm Shield License 1.0.0")
-                    .child(div().text_sm().text_color(rgb(MUTED)).child("詳細はリポジトリの LICENSE を参照してください。")),
+                    .child(div().text_sm().text_color(p.muted_fg).child("詳細はリポジトリの LICENSE を参照してください。")),
             )
     }
 
     fn render_multiview(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let status = self.http_status.clone().unwrap_or_default();
         let connected: Vec<VmixConnection> = self
             .statuses
@@ -2896,9 +2955,9 @@ impl Shell {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .bg(if status.running { rgb(0x123524) } else { rgb(0x3b1d1d) })
+                            .bg(if status.running { p.success.alpha(0.15) } else { p.danger.alpha(0.15) })
                             .text_sm()
-                            .text_color(if status.running { rgb(0x6ee7b7) } else { rgb(0xfca5a5) })
+                            .text_color(if status.running { p.success } else { p.danger })
                             .child(if status.running { "Server running" } else { "Server stopped" }),
                     )
                     .child(
@@ -2907,7 +2966,7 @@ impl Shell {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x1f2937))
+                            .bg(p.muted_bg)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.http_status = Some(this.core.http_server_status());
@@ -2922,8 +2981,8 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x3b1d1d))
-                        .text_color(rgb(0xfca5a5))
+                        .bg(p.danger.alpha(0.15))
+                        .text_color(p.danger)
                         .child(error),
                 )
             })
@@ -2933,8 +2992,8 @@ impl Shell {
                         .px_3()
                         .py_2()
                         .rounded_md()
-                        .bg(rgb(0x3b2f1d))
-                        .text_color(rgb(0xfcd34d))
+                        .bg(p.warning.alpha(0.15))
+                        .text_color(p.warning)
                         .child("HTTP サーバが停止しています。Settings で有効化して Save してください。"),
                 )
             })
@@ -2945,22 +3004,22 @@ impl Shell {
                     .gap_2()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .child(div().text_sm().text_color(rgb(MUTED)).child(format!(
+                    .border_color(p.border)
+                    .child(div().text_sm().text_color(p.muted_fg).child(format!(
                         "HTTP :{} / bind {}",
                         status.port, status.bind
                     )))
                     .children(status.urls.iter().map(|url| {
-                        div().text_sm().text_color(rgb(MUTED)).child(url.clone())
+                        div().text_sm().text_color(p.muted_fg).child(url.clone())
                     }))
                     .when_some(status.last_error.clone(), |this, error| {
-                        this.child(div().text_sm().text_color(rgb(0xfca5a5)).child(error))
+                        this.child(div().text_sm().text_color(p.danger).child(error))
                     }),
             )
             .when(connected.is_empty(), |this| {
-                this.child(div().text_color(rgb(MUTED)).child("接続中の vMix がありません。"))
+                this.child(div().text_color(p.muted_fg).child("接続中の vMix がありません。"))
             })
             .when(!connected.is_empty(), |this| {
                 this.child(
@@ -2970,10 +3029,10 @@ impl Shell {
                         .gap_2()
                         .p_3()
                         .rounded_lg()
-                        .bg(rgb(CARD))
+                        .bg(p.surface)
                         .border_1()
-                        .border_color(rgb(BORDER))
-                        .child(div().text_sm().text_color(rgb(MUTED)).child("vMix host"))
+                        .border_color(p.border)
+                        .child(div().text_sm().text_color(p.muted_fg).child("vMix host"))
                         .children(connected.iter().map(|connection| {
                             let selected = self.selected_host.as_deref() == Some(connection.host.as_str());
                             let host = connection.host.clone();
@@ -2982,7 +3041,7 @@ impl Shell {
                                 .px_2()
                                 .py_1()
                                 .rounded_md()
-                                .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                .bg(if selected { p.selection } else { p.muted_bg })
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.selected_host = Some(host.clone());
@@ -3001,10 +3060,10 @@ impl Shell {
                     .gap_2()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .child(div().text_sm().text_color(rgb(MUTED)).child("Input"))
+                    .border_color(p.border)
+                    .child(div().text_sm().text_color(p.muted_fg).child("Input"))
                     .child(
                         div()
                             .flex()
@@ -3016,7 +3075,7 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if self.multiview_input.is_none() { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .bg(if self.multiview_input.is_none() { p.selection } else { p.muted_bg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.multiview_input = None;
@@ -3032,7 +3091,7 @@ impl Shell {
                                     .px_2()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .bg(if selected { p.selection } else { p.muted_bg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.multiview_input = Some(key.clone());
@@ -3049,9 +3108,9 @@ impl Shell {
                     .gap_2()
                     .p_3()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(p.border)
                     .child(div().flex_1().text_sm().child(url.clone()))
                     .child(
                         div()
@@ -3059,8 +3118,8 @@ impl Shell {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(if status.running { rgb(ACCENT) } else { rgb(0x374151) })
-                            .text_color(rgb(0xffffff))
+                            .bg(if status.running { p.accent } else { p.muted_bg })
+                            .text_color(p.accent_fg)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if status.running {
@@ -3073,7 +3132,8 @@ impl Shell {
             )
     }
 
-    fn render_logs(&self) -> impl IntoElement {
+    fn render_logs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let lines = snapshot(None, Some(400));
         div()
             .flex()
@@ -3089,16 +3149,17 @@ impl Shell {
                 div()
                     .rounded_lg()
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(CARD))
+                    .border_color(p.border)
+                    .bg(p.surface)
                     .w_full()
                     .flex()
                     .flex_col()
-                    .children(lines.iter().map(render_log_line)),
+                    .children(lines.iter().map(|line| render_log_line(line, p.muted_fg))),
             )
     }
 
-    fn render_placeholder(&self) -> impl IntoElement {
+    fn render_placeholder(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
         let title = self.nav_label(self.nav);
         div()
             .flex()
@@ -3115,10 +3176,10 @@ impl Shell {
                     .mt_4()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(CARD))
+                    .bg(p.surface)
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .text_color(rgb(MUTED))
+                    .border_color(p.border)
+                    .text_color(p.muted_fg)
                     .child("v3 実装中: この画面は次のラウンドで移植します。"),
             )
     }
@@ -3130,136 +3191,459 @@ fn format_ms(millis: i64) -> String {
     format!("{:02}:{:02}.{:03}", seconds / 60, seconds % 60, millis % 1000)
 }
 
-fn render_log_line(line: &LogLine) -> impl IntoElement {
+fn render_log_line(line: &LogLine, color: gpui_kit::Hsla) -> impl IntoElement {
     div()
         .px_3()
         .py_1()
         .text_xs()
         .font_family("Consolas")
-        .text_color(rgb(0xaab2c5))
+        .text_color(color)
         .child(format!(
             "{} [{}] {} {}",
             line.timestamp, line.level, line.source, line.message
         ))
 }
 
-impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let selected = self.nav;
+fn section_label(title: &'static str, p: Palette) -> impl IntoElement {
+    div()
+        .px_2()
+        .pt_3()
+        .pb_1()
+        .text_xs()
+        .text_color(p.muted_fg)
+        .child(title)
+}
+
+impl Shell {
+    fn nav_short_label(&self, index: usize) -> &'static str {
+        if self.settings_locale == "en" {
+            NAV_SHORT_EN[index]
+        } else {
+            NAV_SHORT_JA[index]
+        }
+    }
+
+    fn nav_item(
+        &self,
+        index: usize,
+        narrow: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let selected = self.nav == index;
+        let label = if narrow {
+            self.nav_short_label(index)
+        } else {
+            self.nav_label(index)
+        };
         div()
+            .id(index)
+            .w_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .py_2()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(if selected { p.selection } else { p.sidebar })
+            .hover(move |this| this.bg(p.muted_bg))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.select_nav(index);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w(px(3.))
+                    .h(px(16.))
+                    .rounded_full()
+                    .bg(if selected { p.accent } else { p.sidebar }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .text_sm()
+                    .text_color(if selected { p.text } else { p.muted_fg })
+                    .child(label),
+            )
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        let narrow = window.bounds().size.width < px(1000.);
+        let sidebar_width = if narrow { px(84.) } else { px(238.) };
+        let is_en = self.settings_locale == "en";
+        let (production, tools, system) = if is_en {
+            ("PRODUCTION", "TOOLS", "SYSTEM")
+        } else {
+            ("制作", "ツール", "システム")
+        };
+        let selected_status = self
+            .statuses
+            .iter()
+            .find(|status| Some(&status.host) == self.selected_host.as_ref())
+            .cloned();
+        let connected = selected_status
+            .as_ref()
+            .map(|status| status.status == "Connected")
+            .unwrap_or(false);
+        let connection_label = selected_status
+            .as_ref()
+            .map(|status| {
+                if narrow {
+                    status.host.clone()
+                } else {
+                    format!("{}   {}", status.label, status.host)
+                }
+            })
+            .unwrap_or_else(|| {
+                if is_en {
+                    "No connection".to_string()
+                } else {
+                    "未接続".to_string()
+                }
+            });
+        let connection_count = self.statuses.len();
+        let connections_label = if is_en {
+            format!("{} connection{}", connection_count, if connection_count == 1 { "" } else { "s" })
+        } else {
+            format!("接続 {}", connection_count)
+        };
+        let server = self.http_status.clone().unwrap_or_default();
+        let server_label = if server.running {
+            format!("HTTP :{}", server.port)
+        } else if is_en {
+            "HTTP off".to_string()
+        } else {
+            "HTTP 停止".to_string()
+        };
+        let production_items = [0usize, 3, 4, 5, 6];
+        let tool_items = [1usize, 2];
+        let system_items = [7usize, 8, 9];
+
+        div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(theme.background)
-            .text_color(theme.foreground)
+            .bg(p.background)
+            .text_color(p.text)
             .font_family("Yu Gothic UI")
             .child(
                 div()
                     .flex()
                     .flex_1()
+                    .min_h(px(0.))
                     .child(
                         div()
-                            .w(px(230.))
+                            .w(sidebar_width)
                             .h_full()
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .bg(rgb(SIDEBAR))
+                            .bg(p.sidebar)
+                            .border_r_1()
+                            .border_color(p.border)
                             .p_3()
-                            .border_1()
-                            .border_color(rgb(BORDER))
                             .child(
                                 div()
-                                    .text_xl()
-                                    .font_weight(gpui_kit::FontWeight::BOLD)
-                                    .child("vmix-utility"),
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_2()
+                                    .pb_3()
+                                    .child(div().size_2().rounded_full().bg(p.accent))
+                                    .child(
+                                        div()
+                                            .text_xl()
+                                            .font_weight(gpui_kit::FontWeight::BOLD)
+                                            .child(if narrow { "v3" } else { "vmix-utility" }),
+                                    )
+                                    .when(!narrow, |this| {
+                                        this.child(
+                                            div()
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_full()
+                                                .bg(p.muted_bg)
+                                                .text_xs()
+                                                .text_color(p.muted_fg)
+                                                .child(env!("CARGO_PKG_VERSION")),
+                                        )
+                                    }),
                             )
-                            .child(div().text_sm().text_color(rgb(MUTED)).child("v3 / GPUI"))
-                            .child(div().h(px(12.)))
-                            .children(NAV_EN.iter().enumerate().map(|(index, _)| {
+                            .when(!narrow, |this| {
+                                this.child(section_label(production, p))
+                            })
+                            .children(
+                                production_items
+                                    .iter()
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                            )
+                            .when(!narrow, |this| this.child(section_label(tools, p)))
+                            .children(
+                                tool_items
+                                    .iter()
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                            )
+                            .when(!narrow, |this| this.child(section_label(system, p)))
+                            .children(
+                                system_items
+                                    .iter()
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                            )
+                            .child(div().flex_1())
+                            .child(
                                 div()
-                                    .id(index)
-                                    .px_3()
-                                    .py_2()
+                                    .p_2()
                                     .rounded_md()
-                                    .cursor_pointer()
-                                    .when(index == selected, |this| this.bg(rgb(0x2b3242)))
-                                    .hover(|this| this.bg(rgb(0x222836)))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.select_nav(index);
-                                        cx.notify();
-                                    }))
-                                    .child(self.nav_label(index))
-                            })),
+                                    .bg(p.background)
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div().size_2().rounded_full().bg(if connected {
+                                                    p.success
+                                                } else {
+                                                    p.danger
+                                                }),
+                                            )
+                                            .when(!narrow, |this| {
+                                                this.child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(p.muted_fg)
+                                                        .child(connections_label.clone()),
+                                                )
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div().size_2().rounded_full().bg(if server.running {
+                                                    p.success
+                                                } else {
+                                                    p.danger
+                                                }),
+                                            )
+                                            .when(!narrow, |this| {
+                                                this.child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(p.muted_fg)
+                                                        .child(server_label.clone()),
+                                                )
+                                            }),
+                                    ),
+                            ),
                     )
                     .child(
                         div()
-                            .id("page-scroll")
                             .flex_1()
                             .h_full()
-                            .overflow_y_scroll()
+                            .min_w(px(0.))
                             .flex()
                             .flex_col()
-                            .gap_3()
-                            .p_6()
-                            .when(self.nav == PAGE_CONNECTIONS, |this| {
-                                this.child(self.render_connections(cx))
+                            .child(
+                                div()
+                                    .h(px(46.))
+                                    .px_4()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .bg(p.background)
+                                    .border_b_1()
+                                    .border_color(p.border)
+                                    .child(
+                                        div()
+                                            .id("top-connection")
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(p.muted_bg)
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.nav = PAGE_CONNECTIONS;
+                                                cx.notify();
+                                            }))
+                                            .child(div().size_2().rounded_full().bg(if connected {
+                                                p.success
+                                            } else {
+                                                p.danger
+                                            }))
+                                            .child(div().text_sm().child(connection_label)),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(
+                                        div()
+                                            .id("top-server")
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(p.muted_bg)
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.nav = PAGE_MULTIVIEW;
+                                                cx.notify();
+                                            }))
+                                            .child(div().size_2().rounded_full().bg(if server.running {
+                                                p.success
+                                            } else {
+                                                p.danger
+                                            }))
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .text_color(p.muted_fg)
+                                                    .child(server_label.clone()),
+                                            ),
+                                    ),
+                            )
+                            .when_some(self.error.clone(), |this, error| {
+                                this.child(
+                                    div()
+                                        .px_4()
+                                        .py_2()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .bg(p.danger.alpha(0.12))
+                                        .border_b_1()
+                                        .border_color(p.danger)
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .text_sm()
+                                                .text_color(p.danger)
+                                                .child(error),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("dismiss-error")
+                                                .px_2()
+                                                .cursor_pointer()
+                                                .text_color(p.danger)
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.error = None;
+                                                    cx.notify();
+                                                }))
+                                                .child("×"),
+                                        ),
+                                )
                             })
-                            .when(self.nav == PAGE_INPUTS, |this| {
-                                this.child(self.render_inputs(cx))
-                            })
-                            .when(self.nav == PAGE_LISTS, |this| {
-                                this.child(self.render_lists(cx))
-                            })
-                            .when(self.nav == PAGE_SEEKER, |this| {
-                                this.child(self.render_seeker(cx))
-                            })
-                            .when(self.nav == PAGE_MULTIVIEW, |this| {
-                                this.child(self.render_multiview(cx))
-                            })
-                            .when(self.nav == PAGE_BLANK, |this| {
-                                this.child(self.render_blank(cx))
-                            })
-                            .when(self.nav == PAGE_LOGS, |this| this.child(self.render_logs()))
-                            .when(self.nav == PAGE_SETTINGS, |this| {
-                                this.child(self.render_settings(cx))
-                            })
-                            .when(self.nav == PAGE_ABOUT, |this| {
-                                this.child(self.render_about(cx))
-                            })
-                            .when(
-                                self.nav != PAGE_CONNECTIONS
-                                    && self.nav != PAGE_INPUTS
-                                    && self.nav != PAGE_LISTS
-                                    && self.nav != PAGE_SEEKER
-                                    && self.nav != PAGE_MULTIVIEW
-                                    && self.nav != PAGE_BLANK
-                                    && self.nav != PAGE_LOGS
-                                    && self.nav != PAGE_SETTINGS
-                                    && self.nav != PAGE_ABOUT,
-                                |this| this.child(self.render_placeholder()),
+                            .child(
+                                div()
+                                    .id("page-scroll")
+                                    .flex_1()
+                                    .min_h(px(0.))
+                                    .overflow_y_scroll()
+                                    .p(if narrow { px(16.) } else { px(24.) })
+                                    .flex()
+                                    .flex_col()
+                                    .gap_3()
+                                    .when(self.nav == PAGE_CONNECTIONS, |this| {
+                                        this.child(self.render_connections(cx))
+                                    })
+                                    .when(self.nav == PAGE_INPUTS, |this| {
+                                        this.child(self.render_inputs(cx))
+                                    })
+                                    .when(self.nav == PAGE_LISTS, |this| {
+                                        this.child(self.render_lists(cx))
+                                    })
+                                    .when(self.nav == PAGE_SEEKER, |this| {
+                                        this.child(self.render_seeker(cx))
+                                    })
+                                    .when(self.nav == PAGE_MULTIVIEW, |this| {
+                                        this.child(self.render_multiview(cx))
+                                    })
+                                    .when(self.nav == PAGE_BLANK, |this| {
+                                        this.child(self.render_blank(cx))
+                                    })
+                                    .when(self.nav == PAGE_LOGS, |this| {
+                                        this.child(self.render_logs(cx))
+                                    })
+                                    .when(self.nav == PAGE_SETTINGS, |this| {
+                                        this.child(self.render_settings(cx))
+                                    })
+                                    .when(self.nav == PAGE_ABOUT, |this| {
+                                        this.child(self.render_about(cx))
+                                    })
+                                    .when(
+                                        self.nav != PAGE_CONNECTIONS
+                                            && self.nav != PAGE_INPUTS
+                                            && self.nav != PAGE_LISTS
+                                            && self.nav != PAGE_SEEKER
+                                            && self.nav != PAGE_MULTIVIEW
+                                            && self.nav != PAGE_BLANK
+                                            && self.nav != PAGE_LOGS
+                                            && self.nav != PAGE_SETTINGS
+                                            && self.nav != PAGE_ABOUT,
+                                        |this| this.child(self.render_placeholder(cx)),
+                                    ),
                             ),
                     ),
             )
             .child(
                 div()
-                    .h(px(30.))
-                    .px_3()
+                    .h(px(28.))
+                    .px_4()
                     .flex()
                     .items_center()
-                    .bg(rgb(0x141821))
-                    .text_sm()
-                    .text_color(rgb(MUTED))
-                    .child(format!(
-                        "GPUI v3 / {} connections / {} inputs",
-                        self.statuses.len(),
-                        self.inputs.len()
-                    )),
+                    .gap_4()
+                    .bg(p.sidebar)
+                    .border_t_1()
+                    .border_color(p.border)
+                    .text_xs()
+                    .text_color(p.muted_fg)
+                    .child(format!("v{}", env!("CARGO_PKG_VERSION")))
+                    .child(connections_label.clone())
+                    .when(!self.inputs.is_empty(), |this| {
+                        this.child(format!("{} inputs", self.inputs.len()))
+                    })
+                    .child(server_label)
+                    .when(!narrow, |this| this.child(self.nav_label(self.nav))),
             )
+            .when_some(self.toast.clone(), |this, toast| {
+                this.child(
+                    div()
+                        .absolute()
+                        .bottom(px(40.))
+                        .right(px(20.))
+                        .max_w(px(420.))
+                        .px_4()
+                        .py_3()
+                        .rounded_lg()
+                        .bg(p.surface)
+                        .border_1()
+                        .border_color(p.success)
+                        .shadow_lg()
+                        .id("toast")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toast = None;
+                            cx.notify();
+                        }))
+                        .child(div().text_sm().text_color(p.text).child(toast)),
+                )
+            })
     }
 }
-
 fn main() {
     env_logger::init();
     let runtime = Arc::new(

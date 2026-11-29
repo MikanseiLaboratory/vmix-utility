@@ -105,6 +105,22 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## UI/UX overhaul (current)
+
+- Added a theme-derived `Palette` (light/dark) and a brand blue accent; removed
+  hard-coded colors so both themes stay legible.
+- New shell: sidebar sections (production / tools / system), active-item accent
+  rail, global connection and HTTP-server pills, bottom status bar, global toast
+  overlay and dismissible error strip.
+- Responsive layout: below 1000 px the sidebar collapses to an 84 px label rail
+  and the content padding tightens (verified at 900x700).
+- Input Manager: live search with filtered counts; 35 inputs load at startup so
+  the status bar is meaningful.
+- Clearer actions: blue primary accent, quieter secondary controls, explicit
+  selected states, pluralised connection counts.
+- Verified dark and light themes, the 900x700 rail, and the Mix input search on
+  the live vMix connection.
+
 ## UI language
 
 - Navigation and page headings are now locale-specific, with no bilingual
