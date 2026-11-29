@@ -35,12 +35,24 @@
   - `network_scanner.rs` (LAN scan; now takes connected hosts instead of
     Tauri `AppState`)
 
+## Done (round 2)
+
+- Connections: add & connect form, label editing, auto-refresh chips
+  (off/200ms/400ms/1s/3s), remove/connect actions.
+- Configured hosts are kept as `Disconnected` rows when a status fetch times
+  out, so they can be retried instead of disappearing.
+- Input Manager: rename (`SetInputName`) and delete (`RemoveInput`) with
+  confirm, scrollable table, long titles truncated.
+- Logs: config load and vMix connect events.
+- Config policy: a valid v2 `config.json` is no longer rewritten at startup;
+  only user changes save it.
+
 ## In progress
 
-- Connections: add/edit/delete, network scan, labels, auto-refresh UI.
-- Input Manager: search/select/add/remove actions.
-- List Manager, Video Seeker, Settings, Shortcut Generator, Blank Generator,
-  Multiview, About.
+- Network scan (interfaces + results), per-connection auto-refresh polling.
+- Input Manager search/copy/sort; List Manager and secondary windows.
+- Video Seeker, Settings, Shortcut Generator, Blank Generator, Multiview,
+  About.
 - Tray, HTTP/WS server, updater, packaging.
 
 ## Next tasks

@@ -1,15 +1,17 @@
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, div, px, rgb, size,
+    AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
+    Window, WindowBounds, WindowOptions, div, px, rgb, size,
 };
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use vmix_utility_core::logging::{snapshot, LogLine};
-use vmix_utility_core::types::{VmixConnection, VmixInput};
+use vmix_utility_core::types::{AutoRefreshConfig, VmixConnection, VmixInput};
 use vmix_utility_core::Core;
 
 const NAV: [(&str, &str); 10] = [
@@ -35,6 +37,14 @@ const BORDER: u32 = 0x262c38;
 const MUTED: u32 = 0x8b93a7;
 const ACCENT: u32 = 0x2563eb;
 
+const REFRESH_OPTIONS: [(u64, &str); 5] = [
+    (0, "Off"),
+    (200, "200ms"),
+    (400, "400ms"),
+    (1000, "1s"),
+    (3000, "3s"),
+];
+
 enum AppEvent {
     Statuses(Vec<VmixConnection>),
     Connected(Result<VmixConnection, String>),
@@ -43,6 +53,7 @@ enum AppEvent {
         host: String,
         result: Result<Vec<VmixInput>, String>,
     },
+    Error(String),
 }
 
 struct Shell {
@@ -55,6 +66,15 @@ struct Shell {
     inputs: Vec<VmixInput>,
     connecting: Option<String>,
     error: Option<String>,
+    add_host: Entity<InputState>,
+    add_port: Entity<InputState>,
+    add_label: Entity<InputState>,
+    label_edit: Entity<InputState>,
+    editing_label_host: Option<String>,
+    input_edit: Entity<InputState>,
+    editing_input_key: Option<String>,
+    deleting_input_key: Option<String>,
+    auto_refresh: HashMap<String, AutoRefreshConfig>,
 }
 
 impl Shell {
@@ -63,9 +83,26 @@ impl Shell {
         runtime: Arc<tokio::runtime::Runtime>,
         tx: UnboundedSender<AppEvent>,
         rx: UnboundedReceiver<AppEvent>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let selected_host = core.config.connections().first().map(|connection| connection.host.clone());
+        let selected_host = core
+            .config
+            .connections()
+            .first()
+            .map(|connection| connection.host.clone());
+        let auto_refresh = core
+            .config
+            .connections()
+            .into_iter()
+            .map(|connection| (connection.host, connection.auto_refresh))
+            .collect();
+
+        let add_host = cx.new(|cx| InputState::new(window, cx).placeholder("127.0.0.1"));
+        let add_port = cx.new(|cx| InputState::new(window, cx).placeholder("8088"));
+        let add_label = cx.new(|cx| InputState::new(window, cx).placeholder("Label (optional)"));
+        let label_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New label"));
+        let input_edit = cx.new(|cx| InputState::new(window, cx).placeholder("New input name"));
 
         let mut rx = rx;
         cx.spawn(async move |this, cx| {
@@ -101,6 +138,15 @@ impl Shell {
             inputs: Vec::new(),
             connecting: None,
             error: None,
+            add_host,
+            add_port,
+            add_label,
+            label_edit,
+            editing_label_host: None,
+            input_edit,
+            editing_input_key: None,
+            deleting_input_key: None,
+            auto_refresh,
         }
     }
 
@@ -117,7 +163,6 @@ impl Shell {
                     self.selected_host = self.statuses.first().map(|status| status.host.clone());
                     self.inputs.clear();
                 }
-                self.error = None;
             }
             AppEvent::Connected(result) => {
                 self.connecting = None;
@@ -140,20 +185,19 @@ impl Shell {
                     Err(error) => self.error = Some(error),
                 }
             }
-            AppEvent::Disconnected(result) => match result {
-                Ok(()) => {
-                    if let Some(host) = self.selected_host.clone() {
-                        self.statuses.retain(|status| status.host != host);
-                        self.inputs.clear();
+            AppEvent::Disconnected(result) => {
+                self.connecting = None;
+                match result {
+                    Ok(()) => {
+                        if let Some(host) = self.selected_host.clone() {
+                            self.statuses.retain(|status| status.host != host);
+                            self.inputs.clear();
+                        }
+                        self.error = None;
                     }
-                    self.connecting = None;
-                    self.error = None;
+                    Err(error) => self.error = Some(error),
                 }
-                Err(error) => {
-                    self.connecting = None;
-                    self.error = Some(error);
-                }
-            },
+            }
             AppEvent::Inputs { host, result } => {
                 if self.selected_host.as_ref() == Some(&host) {
                     match result {
@@ -165,19 +209,26 @@ impl Shell {
                     }
                 }
             }
+            AppEvent::Error(error) => {
+                self.connecting = None;
+                self.error = Some(error);
+            }
         }
+    }
+
+    fn selected_port(&self) -> u16 {
+        self.selected_host
+            .as_ref()
+            .and_then(|host| self.statuses.iter().find(|status| &status.host == host))
+            .map(|status| status.port)
+            .unwrap_or(8088)
     }
 
     fn load_inputs(&self) {
         let Some(host) = self.selected_host.clone() else {
             return;
         };
-        let port = self
-            .statuses
-            .iter()
-            .find(|status| status.host == host)
-            .map(|status| status.port)
-            .unwrap_or(8088);
+        let port = self.selected_port();
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -197,6 +248,35 @@ impl Shell {
         });
     }
 
+    fn add_connection(&mut self, cx: &mut Context<Self>) {
+        let mut host = self.add_host.read(cx).value().trim().to_string();
+        if host.is_empty() {
+            host = "127.0.0.1".to_string();
+        }
+        let port = self
+            .add_port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .unwrap_or(8088);
+        let label = self.add_label.read(cx).value().trim().to_string();
+        let label = if label.is_empty() { None } else { Some(label) };
+
+        self.connecting = Some(host.clone());
+        self.error = None;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            if let Err(error) = core.add_connection(&host, port, label) {
+                let _ = tx.send(AppEvent::Error(error));
+                return;
+            }
+            let result = core.connect(&host, Some(port)).await;
+            let _ = tx.send(AppEvent::Connected(result));
+        });
+    }
+
     fn disconnect(&mut self, host: String) {
         self.connecting = Some(host.clone());
         self.error = None;
@@ -205,6 +285,87 @@ impl Shell {
         self.runtime.spawn(async move {
             let result = core.disconnect(&host).await;
             let _ = tx.send(AppEvent::Disconnected(result));
+        });
+    }
+
+    fn save_label(&mut self, host: String, cx: &mut Context<Self>) {
+        let label = self.label_edit.read(cx).value().trim().to_string();
+        if label.is_empty() {
+            self.editing_label_host = None;
+            return;
+        }
+        match self.core.set_label(&host, &label) {
+            Ok(()) => {
+                if let Some(status) = self.statuses.iter_mut().find(|status| status.host == host) {
+                    status.label = label;
+                }
+                self.editing_label_host = None;
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    fn set_auto_refresh(&mut self, host: String, duration: u64) {
+        let config = AutoRefreshConfig {
+            enabled: duration > 0,
+            duration,
+        };
+        match self.core.set_auto_refresh(&host, config.clone()) {
+            Ok(()) => {
+                self.auto_refresh.insert(host, config);
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    fn rename_input(&mut self, host: String, port: u16, key: String, cx: &mut Context<Self>) {
+        let name = self.input_edit.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.editing_input_key = None;
+            return;
+        }
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.rename_input(&host, Some(port), &key, &name).await {
+                Ok(()) => match core.connections.inputs(&host, Some(port)).await {
+                    Ok(inputs) => {
+                        let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
+                    }
+                    Err(error) => {
+                        let _ = tx.send(AppEvent::Error(error));
+                    }
+                },
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
+        self.editing_input_key = None;
+    }
+
+    fn remove_input(&mut self, host: String, port: u16, key: String) {
+        self.deleting_input_key = None;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.remove_input(&host, Some(port), &key).await {
+                Ok(()) => {
+                    match core.connections.inputs(&host, Some(port)).await {
+                        Ok(inputs) => {
+                            let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
+                        }
+                        Err(error) => {
+                            let _ = tx.send(AppEvent::Error(error));
+                        }
+                    }
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
         });
     }
 
@@ -258,11 +419,58 @@ impl Shell {
                         .child(error),
                 )
             })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(div().text_sm().text_color(rgb(MUTED)).child("Add connection"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().w(px(180.)).child(Input::new(&self.add_host)))
+                            .child(div().w(px(90.)).child(Input::new(&self.add_port)))
+                            .child(div().flex_1().child(Input::new(&self.add_label)))
+                            .child(
+                                div()
+                                    .id("add-connection")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(ACCENT))
+                                    .text_color(rgb(0xffffff))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.add_connection(cx);
+                                        cx.notify();
+                                    }))
+                                    .child("Add & Connect"),
+                            ),
+                    ),
+            )
             .children(self.statuses.iter().enumerate().map(|(index, status)| {
                 let host = status.host.clone();
+                let edit_host = status.host.clone();
+                let label_host = status.host.clone();
+                let remove_host = status.host.clone();
                 let port = status.port;
                 let connected = status.status == "Connected";
                 let busy = self.connecting.as_deref() == Some(status.host.as_str());
+                let editing_label = self.editing_label_host.as_deref() == Some(status.host.as_str());
+                let refresh = self
+                    .auto_refresh
+                    .get(&status.host)
+                    .cloned()
+                    .unwrap_or_default();
+                let refresh_host = status.host.clone();
+
                 div()
                     .flex()
                     .flex_col()
@@ -276,7 +484,7 @@ impl Shell {
                         div()
                             .flex()
                             .items_center()
-                            .gap_3()
+                            .gap_2()
                             .child(
                                 div()
                                     .flex_1()
@@ -307,6 +515,21 @@ impl Shell {
                             )
                             .child(
                                 div()
+                                    .id(("edit-label", index))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(0x1f2937))
+                                    .text_color(rgb(0xe6e8ee))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.editing_label_host = Some(edit_host.clone());
+                                        cx.notify();
+                                    }))
+                                    .child("Label"),
+                            )
+                            .child(
+                                div()
                                     .id(("connection-action", index))
                                     .px_3()
                                     .py_1()
@@ -332,7 +555,99 @@ impl Shell {
                                     } else {
                                         "Connect"
                                     }),
-                            ),
+                            )
+                            .when(!connected, |this| {
+                                this.child(
+                                    div()
+                                        .id(("remove-connection", index))
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x3b1d1d))
+                                        .text_color(rgb(0xfca5a5))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.disconnect(remove_host.clone());
+                                            cx.notify();
+                                        }))
+                                        .child("Remove"),
+                                )
+                            }),
+                    )
+                    .when(editing_label, |this| {
+                        this.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().w(px(240.)).child(Input::new(&self.label_edit)))
+                                .child(
+                                    div()
+                                        .id(("save-label", index))
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(ACCENT))
+                                        .text_color(rgb(0xffffff))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.save_label(label_host.clone(), cx);
+                                            cx.notify();
+                                        }))
+                                        .child("Save"),
+                                )
+                                .child(
+                                    div()
+                                        .id(("cancel-label", index))
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(0x1f2937))
+                                        .text_color(rgb(0xe6e8ee))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.editing_label_host = None;
+                                            cx.notify();
+                                        }))
+                                        .child("Cancel"),
+                                ),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child("Auto refresh")
+                            .children(REFRESH_OPTIONS.iter().enumerate().map(|(option_index, (duration, label))| {
+                                let selected = refresh.enabled && refresh.duration == *duration
+                                    || (!refresh.enabled && *duration == 0);
+                                let host = refresh_host.clone();
+                                let duration = *duration;
+                                div()
+                                    .id(("refresh", index * 10 + option_index))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                                    .text_color(if selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.set_auto_refresh(host.clone(), duration);
+                                        cx.notify();
+                                    }))
+                                    .child(*label)
+                            }))
+                            .when(refresh.enabled, |this| {
+                                this.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(MUTED))
+                                        .child(format!("current: {}ms", refresh.duration)),
+                                )
+                            }),
                     )
                     .child(
                         div()
@@ -396,7 +711,7 @@ impl Shell {
             .child(
                 div()
                     .text_color(rgb(MUTED))
-                    .child("選択中の接続の入力を表示します。"),
+                    .child("選択中の接続の入力を表示します。入力名の変更と削除ができます。"),
             )
             .child(
                 div()
@@ -404,11 +719,13 @@ impl Shell {
                     .border_1()
                     .border_color(rgb(BORDER))
                     .bg(rgb(CARD))
+                    .w_full()
                     .flex()
                     .flex_col()
                     .child(
                         div()
                             .flex()
+                            .w_full()
                             .gap_2()
                             .px_3()
                             .py_2()
@@ -417,32 +734,142 @@ impl Shell {
                             .border_b_1()
                             .border_color(rgb(BORDER))
                             .child(div().w(px(48.)).child("#"))
-                            .child(div().flex_1().child("Title"))
-                            .child(div().w(px(110.)).child("Type"))
-                            .child(div().w(px(90.)).child("State")),
+                            .child(div().w(px(360.)).child("Title"))
+                            .child(div().w(px(100.)).child("Type"))
+                            .child(div().w(px(80.)).child("State"))
+                            .child(div().w(px(170.)).child("Actions")),
                     )
                     .children(self.inputs.iter().map(|input| {
+                        let rename_host = self.selected_host.clone().unwrap_or_default();
+                        let remove_host = rename_host.clone();
+                        let key = input.key.clone();
+                        let rename_key = key.clone();
+                        let remove_key = key.clone();
+                        let port = self.selected_port();
+                        let editing = self.editing_input_key.as_deref() == Some(input.key.as_str());
+                        let deleting = self.deleting_input_key.as_deref() == Some(input.key.as_str());
+
                         div()
                             .flex()
-                            .gap_2()
-                            .px_3()
-                            .py_2()
+                            .flex_col()
                             .border_b_1()
                             .border_color(rgb(BORDER))
                             .child(
                                 div()
-                                    .w(px(48.))
-                                    .text_color(rgb(MUTED))
-                                    .child(input.number.to_string()),
+                                    .flex()
+                                    .w_full()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_3()
+                                    .py_2()
+                                    .child(
+                                        div()
+                                            .w(px(48.))
+                                            .text_color(rgb(MUTED))
+                                            .child(input.number.to_string()),
+                                    )
+                                    .child(div().w(px(360.)).overflow_hidden().whitespace_nowrap().truncate().child(input.title.clone()))
+                                    .child(
+                                        div()
+                                            .w(px(100.))
+                                            .text_color(rgb(MUTED))
+                                            .child(input.input_type.clone()),
+                                    )
+                                    .child(div().w(px(80.)).child(input.state.clone()))
+                                    .child(
+                                        div()
+                                            .w(px(170.))
+                                            .flex()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .id(("rename-input", input.number as usize))
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_md()
+                                                    .bg(rgb(0x1f2937))
+                                                    .text_sm()
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.editing_input_key = Some(rename_key.clone());
+                                                        this.deleting_input_key = None;
+                                                        cx.notify();
+                                                    }))
+                                                    .child("Rename"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id(("delete-input", input.number as usize))
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_md()
+                                                    .bg(if deleting { rgb(0x7f1d1d) } else { rgb(0x3b1d1d) })
+                                                    .text_sm()
+                                                    .text_color(rgb(0xfca5a5))
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        if deleting {
+                                                            this.remove_input(
+                                                                remove_host.clone(),
+                                                                port,
+                                                                remove_key.clone(),
+                                                            );
+                                                        } else {
+                                                            this.deleting_input_key = Some(remove_key.clone());
+                                                            this.editing_input_key = None;
+                                                        }
+                                                        cx.notify();
+                                                    }))
+                                                    .child(if deleting { "Confirm" } else { "Delete" }),
+                                            ),
+                                    ),
                             )
-                            .child(div().flex_1().child(input.title.clone()))
-                            .child(
-                                div()
-                                    .w(px(110.))
-                                    .text_color(rgb(MUTED))
-                                    .child(input.input_type.clone()),
-                            )
-                            .child(div().w(px(90.)).child(input.state.clone()))
+                            .when(editing, |this| {
+                                this.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .px_3()
+                                        .pb_2()
+                                        .child(div().w(px(280.)).child(Input::new(&self.input_edit)))
+                                        .child(
+                                            div()
+                                                .id(("save-input", input.number as usize))
+                                                .px_3()
+                                                .py_1()
+                                                .rounded_md()
+                                                .bg(rgb(ACCENT))
+                                                .text_color(rgb(0xffffff))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.rename_input(
+                                                        rename_host.clone(),
+                                                        port,
+                                                        key.clone(),
+                                                        cx,
+                                                    );
+                                                    cx.notify();
+                                                }))
+                                                .child("Save"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("cancel-input", input.number as usize))
+                                                .px_3()
+                                                .py_1()
+                                                .rounded_md()
+                                                .bg(rgb(0x1f2937))
+                                                .text_color(rgb(0xe6e8ee))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.editing_input_key = None;
+                                                    cx.notify();
+                                                }))
+                                                .child("Cancel"),
+                                        ),
+                                )
+                            })
                     })),
             )
     }
@@ -465,6 +892,7 @@ impl Shell {
                     .border_1()
                     .border_color(rgb(BORDER))
                     .bg(rgb(CARD))
+                    .w_full()
                     .flex()
                     .flex_col()
                     .children(lines.iter().map(render_log_line)),
@@ -563,9 +991,10 @@ impl Render for Shell {
                     )
                     .child(
                         div()
+                            .id("page-scroll")
                             .flex_1()
                             .h_full()
-                            .overflow_hidden()
+                            .overflow_y_scroll()
                             .flex()
                             .flex_col()
                             .gap_3()
@@ -631,13 +1060,14 @@ fn main() {
                     ..Default::default()
                 },
                 cx,
-                move |_window, cx| {
+                move |window, cx| {
                     cx.new(|cx| {
                         Shell::new(
                             Arc::clone(&core),
                             Arc::clone(&runtime),
                             tx.clone(),
                             rx,
+                            window,
                             cx,
                         )
                     })

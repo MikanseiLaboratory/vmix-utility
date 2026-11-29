@@ -4,8 +4,9 @@
 //! saved connection list in sync after connect/disconnect, matching v2.
 
 use crate::config::ConfigStore;
-use crate::types::{AppSettings, VmixConnection};
+use crate::types::{AppSettings, AutoRefreshConfig, VmixConnection};
 use crate::vmix::ConnectionManager;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct Core {
@@ -34,6 +35,58 @@ impl Core {
     pub async fn disconnect(&self, host: &str) -> Result<(), String> {
         self.connections.disconnect(host);
         self.save()
+    }
+
+    pub fn add_connection(
+        &self,
+        host: &str,
+        port: u16,
+        label: Option<String>,
+    ) -> Result<(), String> {
+        self.connections.ensure_connection(host, port, label);
+        self.save()
+    }
+
+    pub fn set_label(&self, host: &str, label: &str) -> Result<(), String> {
+        self.connections.set_label(host, label);
+        self.save()
+    }
+
+    pub fn set_auto_refresh(
+        &self,
+        host: &str,
+        config: AutoRefreshConfig,
+    ) -> Result<(), String> {
+        self.connections.set_auto_refresh(host, config);
+        self.save()
+    }
+
+    pub async fn rename_input(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        name: &str,
+    ) -> Result<(), String> {
+        let mut params = HashMap::new();
+        params.insert("Input".to_string(), key.to_string());
+        params.insert("Value".to_string(), name.to_string());
+        self.connections
+            .send_function(host, port, "SetInputName", &params)
+            .await
+    }
+
+    pub async fn remove_input(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+    ) -> Result<(), String> {
+        let mut params = HashMap::new();
+        params.insert("Input".to_string(), key.to_string());
+        self.connections
+            .send_function(host, port, "RemoveInput", &params)
+            .await
     }
 
     pub fn settings(&self) -> AppSettings {

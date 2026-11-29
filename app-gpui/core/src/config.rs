@@ -22,19 +22,27 @@ impl ConfigStore {
     /// Load the v2 config, or create the default config when it is missing.
     pub fn load() -> Self {
         let path = default_config_path();
-        let config = path
+        let loaded = path
             .as_deref()
             .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|json| serde_json::from_str::<AppConfig>(&json).ok())
-            .unwrap_or_else(default_config);
+            .and_then(|json| serde_json::from_str::<AppConfig>(&json).ok());
+        let config = loaded.clone().unwrap_or_else(default_config);
+
+        match (&path, loaded.is_some()) {
+            (Some(path), true) => crate::app_log!(info, "Loaded config from {}", path.display()),
+            (Some(path), false) => crate::app_log!(info, "Created default config at {}", path.display()),
+            (None, _) => crate::app_log!(warn, "Config directory is not available; using in-memory defaults"),
+        }
 
         let store = Self {
             path,
             config: Mutex::new(config),
         };
-        // Create the file on first run (or after a parse failure) so the next
-        // launch and the v2 app see a valid configuration.
-        let _ = store.save();
+        // Create the file only when there was no valid configuration. An
+        // existing v2 config is left untouched until the user changes something.
+        if loaded.is_none() {
+            let _ = store.save();
+        }
         store
     }
 

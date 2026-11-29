@@ -104,6 +104,43 @@ impl ConnectionManager {
             .insert(host.to_string(), config);
     }
 
+    /// Add a connection without contacting it yet, so an unreachable host can
+    /// still be saved and retried later.
+    pub fn ensure_connection(&self, host: &str, port: u16, label: Option<String>) {
+        let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
+        if !clients.iter().any(|client| client.host() == host) {
+            clients.push(VmixClientWrapper::new(host, port));
+        }
+        drop(clients);
+        match label {
+            Some(label) => {
+                self.labels
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(host.to_string(), label);
+            }
+            None => {
+                self.labels
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .entry(host.to_string())
+                    .or_insert_with(|| format!("{host} (HTTP)"));
+            }
+        }
+        self.auto_refresh
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(host.to_string())
+            .or_default();
+    }
+
+    pub fn set_label(&self, host: &str, label: &str) {
+        self.labels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(host.to_string(), label.to_string());
+    }
+
     pub fn to_configs(&self) -> Vec<ConnectionConfig> {
         let clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
         clients
@@ -124,11 +161,16 @@ impl ConnectionManager {
     /// Connect to a host, replacing an existing client for the same host.
     pub async fn connect(&self, host: &str, port: Option<u16>) -> Result<VmixConnection, String> {
         let port = port.unwrap_or(8088);
+        crate::app_log!(info, "Connecting to vMix at {}:{}", host, port);
         let client = VmixClientWrapper::new(host, port);
         client
             .get_status()
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                crate::app_log!(error, "Failed to connect to vMix at {}:{}: {}", host, port, error);
+                error.to_string()
+            })?;
+        crate::app_log!(info, "Connected to vMix at {}:{}", host, port);
 
         {
             let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
@@ -234,7 +276,18 @@ impl ConnectionManager {
                             preset,
                         })
                     }
-                    Err(_) => None,
+                    Err(_) => Some(VmixConnection {
+                        host,
+                        port,
+                        label,
+                        status: "Disconnected".to_string(),
+                        active_input: 0,
+                        preview_input: 0,
+                        connection_type: ConnectionType::Http,
+                        version: "Unknown".to_string(),
+                        edition: "Unknown".to_string(),
+                        preset: None,
+                    }),
                 }
             }
         });

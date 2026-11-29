@@ -38,9 +38,9 @@
 | Area | State |
 | --- | --- |
 | Core config / connection manager / logging | ✅ Live |
-| Connections page | 🚧 List, connect/disconnect, status, version/preset, PGM/PVW |
-| Input Manager | 🚧 Live table (34 inputs verified) |
-| Logs | 🚧 Basic in-memory view |
+| Connections page | 🚧 Add/connect/disconnect/remove, label, auto-refresh, status/version/preset/PGM/PVW; scan pending |
+| Input Manager | 🚧 Live table, rename/delete; search/copy/sort pending |
+| Logs | 🚧 Basic in-memory view with config/connect logs |
 | Other pages | ⬜ Placeholder |
 | Tray / HTTP server / updater / packaging | ⬜ Not started |
 
