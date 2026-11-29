@@ -31,6 +31,7 @@ import { useConnectionSelection } from '../hooks/useConnectionSelection';
 import { useToast, ToastSnackbar } from '../hooks/useToast';
 import { useVMixStatus } from '../hooks/useVMixStatus';
 import { vmixService, type VideoTransportInfo, type VmixRuntimeState } from '../services/vmixService';
+import { clampFrame, frameToMillis, millisToFrame } from '../utils/markValue';
 import { seekMillis, seekRelative } from '../utils/seekValue';
 
 const POLL_INTERVALS = [100, 200, 500, 1000];
@@ -76,6 +77,8 @@ const VideoSeeker = () => {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [dragValue, setDragValue] = useState<number | null>(null);
   const [frameText, setFrameText] = useState<string | null>(null);
+  const [markFrameText, setMarkFrameText] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
   const [swipePx, setSwipePx] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
   const [pollInterval, setPollInterval] = useState(DEFAULT_POLL_MS);
@@ -109,6 +112,9 @@ const VideoSeeker = () => {
   // Frames requested by rapid button clicks, applied by a single worker.
   const pendingFramesRef = useRef(0);
   const frameWorkerRef = useRef(false);
+  const frameWorkerPromiseRef = useRef<Promise<void> | null>(null);
+  // A mark operation owns the playhead while it positions and then marks.
+  const markingRef = useRef(false);
   // Last position known to be true, used as the base for the next step.
   const latestPositionRef = useRef(0);
   // While a seek is running, ignore polled positions for this input so the
@@ -153,6 +159,7 @@ const VideoSeeker = () => {
   useEffect(() => {
     setSwipePx(0);
     setFrameText(null);
+    setMarkFrameText(null);
     swipeStateRef.current = { px: 0, frames: 0, active: false, basePos: 0, target: 0 };
     pendingFramesRef.current = 0;
     busyKeyRef.current = null;
@@ -266,14 +273,16 @@ const VideoSeeker = () => {
   const frameMs = NOMINAL_FRAME_MS;
 
   const send = useCallback(
-    async (functionName: string, params: Record<string, string>) => {
+    async (functionName: string, params: Record<string, string>): Promise<boolean> => {
       if (!selectedConnection) {
-        return;
+        return false;
       }
       try {
         await vmixService.sendVMixFunction(selectedConnection, functionName, params);
+        return true;
       } catch (error) {
         showToast(t('videoSeeker.commandFailed', { error: String(error) }), 'error');
+        return false;
       }
     },
     [selectedConnection, showToast, t],
@@ -281,6 +290,9 @@ const VideoSeeker = () => {
 
   const flushSeek = useCallback(
     async (videoKey: string, positionMs: number) => {
+      if (markingRef.current) {
+        return;
+      }
       if (seekInFlightRef.current) {
         pendingSeekRef.current = positionMs;
         return;
@@ -301,7 +313,7 @@ const VideoSeeker = () => {
   const seekTo = useCallback(
     (positionMs: number, fromDrag = false) => {
       const video = selectedVideo;
-      if (!video) {
+      if (!video || markingRef.current) {
         return;
       }
       // An explicit scrub wins over any queued frame steps.
@@ -430,35 +442,50 @@ const VideoSeeker = () => {
    * Apply queued frame steps one at a time. While clicks keep arriving, the
    * worker keeps draining the counter, so the playhead advances exactly as
    * many frames as the user asked for.
+   *
+   * Returns the worker's promise so callers that need the playhead to stand
+   * still (marking) can wait for the in-flight steps instead of racing them.
    */
-  const runFrameWorker = useCallback(async () => {
-    if (frameWorkerRef.current) {
-      return;
+  const runFrameWorker = useCallback((): Promise<void> => {
+    if (frameWorkerPromiseRef.current) {
+      return frameWorkerPromiseRef.current;
     }
-    frameWorkerRef.current = true;
     const video = selectedVideo;
     if (!video) {
-      frameWorkerRef.current = false;
-      return;
+      return Promise.resolve();
     }
     const key = video.key;
-    busyKeyRef.current = key;
-    try {
-      while (pendingFramesRef.current !== 0) {
-        const frames = pendingFramesRef.current;
-        pendingFramesRef.current = 0;
-        await microStep(key, frames);
+    frameWorkerRef.current = true;
+    frameWorkerPromiseRef.current = (async () => {
+      busyKeyRef.current = key;
+      try {
+        while (pendingFramesRef.current !== 0) {
+          const frames = pendingFramesRef.current;
+          pendingFramesRef.current = 0;
+          await microStep(key, frames);
+        }
+      } finally {
+        if (busyKeyRef.current === key) {
+          busyKeyRef.current = null;
+        }
+        frameWorkerRef.current = false;
+        frameWorkerPromiseRef.current = null;
       }
-    } finally {
-      busyKeyRef.current = null;
-      frameWorkerRef.current = false;
-    }
+    })();
+    return frameWorkerPromiseRef.current;
   }, [microStep, selectedVideo]);
+
+  const waitForFrameWorker = useCallback(async () => {
+    const worker = frameWorkerPromiseRef.current;
+    if (worker) {
+      await worker.catch(() => undefined);
+    }
+  }, []);
 
   const stepFrames = useCallback(
     (frames: number) => {
       const video = selectedVideo;
-      if (!video || frames === 0) {
+      if (!video || frames === 0 || markingRef.current) {
         return;
       }
       pendingFramesRef.current += frames;
@@ -471,18 +498,77 @@ const VideoSeeker = () => {
   );
 
   /**
-   * Move the playhead to `target`.
+   * Move the playhead to `targetMs` with absolute seeks.
    *
    * vMix snaps SetPosition to the keyframe at or before the target. Forward
    * seeks therefore request one extra millisecond so they clear the current
    * keyframe; the real position is then read back and only the remaining
-   * distance is sent, in the requested direction. Small steps use slow playback
-   * instead, so a one-frame request can never become a one-second jump.
+   * distance is sent, in the requested direction. The position that vMix
+   * actually reports is returned so a mark can use it.
+   */
+  const applyLongSeek = useCallback(
+    async (videoKey: string, targetMs: number, beforeMs: number): Promise<number> => {
+      const video = selectedVideo;
+      if (!video) {
+        return beforeMs;
+      }
+      const forward = targetMs > beforeMs;
+      const absolute = forward
+        ? Math.min(video.duration_ms, targetMs + 1)
+        : targetMs;
+
+      patchVideo(videoKey, { position_ms: targetMs }, beforeMs);
+      await send('SetPosition', { Input: videoKey, Value: seekMillis(absolute) });
+      await settle();
+
+      let actual = await readPosition(videoKey);
+      if (actual === null) {
+        patchVideo(videoKey, { position_ms: targetMs });
+        return targetMs;
+      }
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const remaining = targetMs - actual;
+        // Only close the gap in the requested direction.
+        if (remaining === 0 || (remaining > 0) !== forward) {
+          break;
+        }
+        if (Math.abs(remaining) <= 12) {
+          break;
+        }
+        const step = remaining + (forward ? 1 : -1);
+        const sign = forward ? '+=' : '-=';
+        await send('SetPosition', { Input: videoKey, Value: seekRelative(sign, step) });
+        await settle();
+        const next = await readPosition(videoKey);
+        if (next === null || next === actual) {
+          break;
+        }
+        actual = next;
+      }
+
+      // A snap must never move the playhead further than the request.
+      if (Math.abs(actual - beforeMs) > Math.abs(targetMs - beforeMs) + frameMs * 2) {
+        await send('SetPosition', { Input: videoKey, Value: seekMillis(beforeMs) });
+        await settle();
+        actual = (await readPosition(videoKey)) ?? beforeMs;
+      }
+
+      latestPositionRef.current = actual;
+      patchVideo(videoKey, { position_ms: actual });
+      return actual;
+    },
+    [frameMs, patchVideo, readPosition, selectedVideo, send, settle],
+  );
+
+  /**
+   * Move the playhead to `target`. Small steps use slow playback instead, so a
+   * one-frame request can never become a one-second jump.
    */
   const seekToPosition = useCallback(
     async (targetMs: number) => {
       const video = selectedVideo;
-      if (!video) {
+      if (!video || markingRef.current) {
         return;
       }
       const key = video.key;
@@ -500,61 +586,61 @@ const VideoSeeker = () => {
 
       busyKeyRef.current = key;
       try {
-        const forward = delta > 0;
-        const absolute = forward
-          ? Math.min(video.duration_ms, clamped + 1)
-          : clamped;
-
-        patchVideo(key, { position_ms: clamped }, before);
-        await send('SetPosition', { Input: key, Value: seekMillis(absolute) });
-        await settle();
-
-        let actual = await readPosition(key);
-        if (actual === null) {
-          patchVideo(key, { position_ms: clamped });
-          return;
-        }
-
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          const remaining = clamped - actual;
-          // Only close the gap in the requested direction.
-          if (remaining === 0 || (remaining > 0) !== forward) {
-            break;
-          }
-          if (Math.abs(remaining) <= 12) {
-            break;
-          }
-          const step = remaining + (forward ? 1 : -1);
-          const sign = forward ? '+=' : '-=';
-          await send('SetPosition', { Input: key, Value: seekRelative(sign, step) });
-          await settle();
-          const next = await readPosition(key);
-          if (next === null || next === actual) {
-            break;
-          }
-          actual = next;
-        }
-
-        // A snap must never move the playhead further than the request.
-        if (Math.abs(actual - before) > Math.abs(delta) + frameMs * 2) {
-          await send('SetPosition', { Input: key, Value: seekMillis(before) });
-          await settle();
-          actual = (await readPosition(key)) ?? before;
-        }
-
-        latestPositionRef.current = actual;
-        patchVideo(key, { position_ms: actual });
+        await applyLongSeek(key, clamped, before);
       } finally {
         busyKeyRef.current = null;
       }
     },
-    [frameMs, patchVideo, readPosition, selectedVideo, send, settle, stepFrames],
+    [applyLongSeek, frameMs, selectedVideo, stepFrames],
+  );
+
+  /**
+   * Move the playhead to `targetMs` and return the position vMix reports.
+   *
+   * Unlike seekToPosition this waits for the move to finish. MarkIn/MarkOut
+   * apply wherever the playhead is when the command arrives, so the mark must
+   * not be sent while a seek or frame step is still running.
+   */
+  const positionExactly = useCallback(
+    async (videoKey: string, targetMs: number): Promise<number> => {
+      const video = selectedVideo;
+      if (!video) {
+        return targetMs;
+      }
+      const clamped = Math.max(0, Math.min(video.duration_ms, Math.round(targetMs)));
+      const before = latestPositionRef.current;
+      const delta = clamped - before;
+      if (delta === 0) {
+        return before;
+      }
+
+      if (Math.abs(delta) <= frameMs * 3) {
+        const frames = Math.max(1, Math.abs(Math.round(delta / frameMs))) * Math.sign(delta);
+        await microStep(videoKey, frames);
+        return latestPositionRef.current;
+      }
+
+      // Keep polled positions from overwriting the playhead while the mark
+      // seek runs, unless an outer operation already owns it.
+      const ownsBusyKey = busyKeyRef.current !== videoKey;
+      if (ownsBusyKey) {
+        busyKeyRef.current = videoKey;
+      }
+      try {
+        return await applyLongSeek(videoKey, clamped, before);
+      } finally {
+        if (ownsBusyKey) {
+          busyKeyRef.current = null;
+        }
+      }
+    },
+    [applyLongSeek, frameMs, microStep, selectedVideo],
   );
 
   const nudge = useCallback(
     (deltaMs: number) => {
       const video = selectedVideo;
-      if (!video) {
+      if (!video || markingRef.current) {
         return;
       }
       if (Math.abs(deltaMs) <= frameMs * 3) {
@@ -572,8 +658,9 @@ const VideoSeeker = () => {
       return;
     }
     // A frame step drives Play/Pause/SetRate itself; changing them midway
-    // would leave the input running or at the wrong speed.
-    if (frameWorkerRef.current) {
+    // would leave the input running or at the wrong speed. The same applies
+    // while a mark is positioning the playhead.
+    if (frameWorkerRef.current || markingRef.current) {
       return;
     }
     const nextState = video.state === 'Running' ? 'Paused' : 'Running';
@@ -582,7 +669,7 @@ const VideoSeeker = () => {
   }, [patchVideo, selectedVideo, send]);
   const restart = useCallback(() => {
     const video = selectedVideo;
-    if (!video) {
+    if (!video || markingRef.current) {
       return;
     }
     pendingFramesRef.current = 0;
@@ -591,7 +678,163 @@ const VideoSeeker = () => {
     void send('Restart', { Input: video.key });
   }, [patchVideo, selectedVideo, send]);
 
-  // Keyboard transport: arrows step frames, space toggles playback.
+  const duration = selectedVideo?.duration_ms ?? 0;
+  const livePosition = selectedVideo?.position_ms ?? 0;
+  const sliderValue = Math.min(dragValue ?? livePosition, duration || 0);
+  const remaining = Math.max(0, duration - sliderValue);
+  const currentFrame = millisToFrame(sliderValue, frameRate);
+
+  const markLabel = useCallback(
+    (kind: 'in' | 'out') => (kind === 'in' ? t('videoSeeker.markIn') : t('videoSeeker.markOut')),
+    [t],
+  );
+
+  /**
+   * Mark the playhead's current position without moving it. No seek is sent,
+   * so a live playhead is marked at the position vMix has right now.
+   */
+  const markAtPlayhead = useCallback(
+    async (kind: 'in' | 'out') => {
+      const video = selectedVideo;
+      if (!video || markingRef.current) {
+        return;
+      }
+      markingRef.current = true;
+      setMarking(true);
+      try {
+        // A frame step owns Play/Pause, so let it settle before marking.
+        await waitForFrameWorker();
+        const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: video.key });
+        if (ok) {
+          showToast(
+            t('videoSeeker.markApplied', {
+              mark: markLabel(kind),
+              frame: millisToFrame(latestPositionRef.current, frameRate),
+            }),
+            'success',
+          );
+        }
+      } finally {
+        markingRef.current = false;
+        setMarking(false);
+      }
+    },
+    [frameRate, markLabel, selectedVideo, send, showToast, t, waitForFrameWorker],
+  );
+
+  /**
+   * Move the playhead to the frame in the mark field, then mark there.
+   *
+   * Positioning is only as exact as vMix allows: the page seeks to the
+   * requested time, reads back the playhead and marks whatever vMix reports,
+   * because the mark command itself takes no position argument.
+   */
+  const markAtFrame = useCallback(
+    async (kind: 'in' | 'out') => {
+      const video = selectedVideo;
+      if (!video || markingRef.current) {
+        return;
+      }
+      const raw = markFrameText?.trim();
+      const parsed = raw ? Number(raw) : currentFrame;
+      setMarkFrameText(null);
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      const targetFrame = clampFrame(parsed, video.duration_ms, frameRate);
+      const targetMs = frameToMillis(targetFrame, frameRate);
+      const key = video.key;
+
+      markingRef.current = true;
+      setMarking(true);
+      // Marking owns the playhead: drop queued steps and let the running one end.
+      pendingFramesRef.current = 0;
+      pendingSeekRef.current = null;
+      try {
+        await waitForFrameWorker();
+        await enqueueSeek(async () => {
+          busyKeyRef.current = key;
+          try {
+            const paused = await send('Pause', { Input: key });
+            if (!paused) {
+              return;
+            }
+            patchVideo(key, { state: 'Paused' });
+            await settle();
+
+            const confirmed = (await readPosition(key)) ?? latestPositionRef.current;
+            latestPositionRef.current = confirmed;
+            patchVideo(key, { position_ms: confirmed });
+
+            await positionExactly(key, targetMs);
+            const landed = (await readPosition(key)) ?? latestPositionRef.current;
+            latestPositionRef.current = landed;
+            patchVideo(key, { position_ms: landed });
+
+            const ok = await send(kind === 'in' ? 'MarkIn' : 'MarkOut', { Input: key });
+            if (ok) {
+              showToast(
+                t('videoSeeker.markApplied', {
+                  mark: markLabel(kind),
+                  frame: millisToFrame(landed, frameRate),
+                }),
+                'success',
+              );
+            }
+          } finally {
+            if (busyKeyRef.current === key) {
+              busyKeyRef.current = null;
+            }
+          }
+        });
+      } finally {
+        markingRef.current = false;
+        setMarking(false);
+      }
+    },
+    [
+      currentFrame,
+      enqueueSeek,
+      frameRate,
+      markFrameText,
+      markLabel,
+      patchVideo,
+      positionExactly,
+      readPosition,
+      selectedVideo,
+      send,
+      settle,
+      showToast,
+      t,
+      waitForFrameWorker,
+    ],
+  );
+
+  const resetMarks = useCallback(async () => {
+    const video = selectedVideo;
+    if (!video || markingRef.current) {
+      return;
+    }
+    const ok = await send('MarkReset', { Input: video.key });
+    if (ok) {
+      showToast(t('videoSeeker.markResetDone'), 'success');
+    }
+  }, [selectedVideo, send, showToast, t]);
+
+  const commitFrame = useCallback(() => {
+    if (frameText == null) {
+      return;
+    }
+    const parsed = Number(frameText);
+    setFrameText(null);
+    if (!Number.isFinite(parsed) || !selectedVideo) {
+      return;
+    }
+    const targetMs = frameToMillis(parsed, frameRate);
+    void seekToPosition(targetMs);
+  }, [frameRate, frameText, seekToPosition, selectedVideo]);
+
+  // Keyboard transport: arrows step frames, space toggles playback, I/O marks.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -614,36 +857,27 @@ const VideoSeeker = () => {
       } else if (event.key === ' ') {
         event.preventDefault();
         togglePlayback();
+      } else if (event.key === 'i' || event.key === 'I') {
+        event.preventDefault();
+        if (!event.repeat) {
+          void markAtPlayhead('in');
+        }
+      } else if (event.key === 'o' || event.key === 'O') {
+        event.preventDefault();
+        if (!event.repeat) {
+          void markAtPlayhead('out');
+        }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [frameMs, nudge, togglePlayback]);
-
-  const duration = selectedVideo?.duration_ms ?? 0;
-  const livePosition = selectedVideo?.position_ms ?? 0;
-  const sliderValue = Math.min(dragValue ?? livePosition, duration || 0);
-  const remaining = Math.max(0, duration - sliderValue);
-  const currentFrame = Math.round((sliderValue * frameRate) / 1000);
-
-  const commitFrame = useCallback(() => {
-    if (frameText == null) {
-      return;
-    }
-    const parsed = Number(frameText);
-    setFrameText(null);
-    if (!Number.isFinite(parsed) || !selectedVideo) {
-      return;
-    }
-    const targetMs = (parsed / frameRate) * 1000;
-    void seekToPosition(targetMs);
-  }, [frameRate, frameText, seekToPosition, selectedVideo]);
+  }, [frameMs, markAtPlayhead, nudge, togglePlayback]);
 
   const applySwipe = useCallback(
     (px: number) => {
       const video = selectedVideo;
-      if (!video) {
+      if (!video || markingRef.current) {
         return;
       }
       setSwipePx(px);
@@ -677,7 +911,7 @@ const VideoSeeker = () => {
   );
 
   const onSwipeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (!selectedVideo) {
+    if (!selectedVideo || markingRef.current) {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -980,6 +1214,78 @@ const VideoSeeker = () => {
                   </IconButton>
                 </Tooltip>
               </Box>
+
+              <Divider sx={{ my: 1.5 }} />
+
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+                {t('videoSeeker.marks')}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>
+                  {t('videoSeeker.markAtCurrent')}
+                </Typography>
+                <Tooltip title={t('videoSeeker.markInNowHint')}>
+                  <span>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => void markAtPlayhead('in')}
+                      disabled={marking}
+                    >
+                      {t('videoSeeker.markIn')}
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip title={t('videoSeeker.markOutNowHint')}>
+                  <span>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => void markAtPlayhead('out')}
+                      disabled={marking}
+                    >
+                      {t('videoSeeker.markOut')}
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Button size="small" color="inherit" onClick={() => void resetMarks()} disabled={marking}>
+                  {t('videoSeeker.markReset')}
+                </Button>
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+                <TextField
+                  size="small"
+                  type="number"
+                  label={t('videoSeeker.markFrame')}
+                  value={markFrameText ?? String(currentFrame)}
+                  onChange={(event) => setMarkFrameText(event.target.value)}
+                  sx={{ width: 132 }}
+                  slotProps={{
+                    input: { sx: { py: 0.25, fontSize: '0.8rem' } },
+                    htmlInput: { step: 1, min: 0 },
+                    inputLabel: { sx: { fontSize: '0.8rem' } },
+                  }}
+                />
+                <Tooltip title={t('videoSeeker.markInFrameHint')}>
+                  <span>
+                    <Button size="small" onClick={() => void markAtFrame('in')} disabled={marking}>
+                      {t('videoSeeker.markInShort')}
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip title={t('videoSeeker.markOutFrameHint')}>
+                  <span>
+                    <Button size="small" onClick={() => void markAtFrame('out')} disabled={marking}>
+                      {t('videoSeeker.markOutShort')}
+                    </Button>
+                  </span>
+                </Tooltip>
+              </Box>
+
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {t('videoSeeker.markKeyframeNote')}
+              </Typography>
 
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
                 {t('videoSeeker.keyboardHelp')}
