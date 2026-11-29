@@ -105,6 +105,17 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Window reuse and focus (round 20)
+
+- Secondary List Manager / VideoList windows are tracked by list number and a
+  single List Manager handle. Reopening activates the existing window instead
+  of creating a duplicate; closed handles are replaced.
+- Verified: two consecutive Pop out clicks leave exactly one VideoList window.
+- Combined with the 2s live refresh, secondary windows now behave like v2
+  pop-outs.
+- Remaining: signed updater/platform work, seeker keyboard, native Mica, final
+  QA.
+
 ## Live secondary windows (round 19)
 
 - List Manager / VideoList windows now start a Tokio task that fetches

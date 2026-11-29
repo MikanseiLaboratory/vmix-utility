@@ -16,7 +16,7 @@ links and full license text.
 | Area | v2 items | Implemented | Remaining |
 | --- | ---: | ---: | --- |
 | Navigation pages | 10 | 10 | — |
-| Secondary windows | 2 | 2 | window reuse |
+| Secondary windows | 2 | 2 | — |
 | Tauri commands | 33 | 32 functional, 1 diagnostic N/A | signed install |
 | Tauri plugins | 5 | 4 replaced, 1 dropped | updater signature/feed |
 | Tray / close-to-tray | 2 | Windows | macOS/Linux |
@@ -135,8 +135,7 @@ actions.
 
 1. Signed updater feed and silent install.
 2. macOS/Linux tray + packaging.
-3. Window reuse/focus for secondary windows (live refresh is implemented).
-4. Video Seeker keyboard shortcuts.
+3. Video Seeker keyboard shortcuts.
 5. Native Mica/acrylic (needs a different shell integration; gpui-kit 0.11
    exposes no Mica API).
 6. Final parity sign-off, real vMix regression matrix, PR review.

@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, px, size,
+    Window, WindowBounds, WindowOptions, AnyWindowHandle, div, linear_color_stop, linear_gradient, px, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -635,6 +635,8 @@ struct Shell {
     show_scan: bool,
     settings_tab: usize,
     show_donation: bool,
+    list_windows: HashMap<i32, AnyWindowHandle>,
+    lists_window: Option<AnyWindowHandle>,
     settings_http_enabled: bool,
     settings_multiview_enabled: bool,
     settings_log_enabled: bool,
@@ -879,6 +881,8 @@ impl Shell {
             show_scan: false,
             settings_tab: 0,
             show_donation,
+            list_windows: HashMap::new(),
+            lists_window: None,
             settings_http_enabled: settings.http_server_enabled,
             settings_multiview_enabled: settings.multiviewer_enabled,
             settings_log_enabled: logging.enabled,
@@ -1124,7 +1128,14 @@ impl Shell {
     }
 
     fn open_list_window(&mut self, list: VmixVideoListInput, cx: &mut Context<Self>) {
+        if let Some(handle) = self.list_windows.get(&list.number).copied() {
+            if cx.update_window(handle, |_, window, _| window.activate_window()).is_ok() {
+                return;
+            }
+            self.list_windows.remove(&list.number);
+        }
         let (host, port) = self.shortcut_endpoint();
+        let list_number = list.number;
         let core = Arc::clone(&self.core);
         let runtime = Arc::clone(&self.runtime);
         let title = list.title.clone();
@@ -1160,12 +1171,23 @@ impl Shell {
                 })
             },
         );
-        if let Err(error) = result {
-            self.error = Some(format!("Could not open VideoList window: {error}"));
+        match result {
+            Ok((handle, _view)) => {
+                self.list_windows.insert(list_number, handle);
+            }
+            Err(error) => {
+                self.error = Some(format!("Could not open VideoList window: {error}"));
+            }
         }
     }
 
     fn open_lists_window(&mut self, cx: &mut Context<Self>) {
+        if let Some(handle) = self.lists_window {
+            if cx.update_window(handle, |_, window, _| window.activate_window()).is_ok() {
+                return;
+            }
+            self.lists_window = None;
+        }
         let (host, port) = self.shortcut_endpoint();
         let core = Arc::clone(&self.core);
         let runtime = Arc::clone(&self.runtime);
