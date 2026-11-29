@@ -26,6 +26,21 @@ The complete v2 inventory and the v3 target for every page, command, plugin,
 window, server endpoint and packaging item is in
 [COVERAGE.md](./COVERAGE.md).
 
+## Coverage check
+
+```powershell
+bun app-gpui/scripts/check-coverage.mjs
+```
+
+The script compares the v2 code with COVERAGE.md and currently reports:
+
+- 33 / 33 Tauri commands mapped (no missing, no extra)
+- 10 navigation pages
+- 5 Tauri plugins
+- 3 HTTP routes (`/`, `/multiview`, `/ws`)
+
+It is a mechanical inventory check, not an implementation-parity check.
+
 ## Run
 
 ```powershell

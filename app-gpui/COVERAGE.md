@@ -171,4 +171,6 @@ The matrix above was checked against the code:
 - `app/src-tauri/src/types.rs` / `state.rs` → settings, logging, donation, connections
 - `.github/workflows` → test/release/notify
 
+Mechanical check: `bun app-gpui/scripts/check-coverage.mjs` (from the repository root) compares the v2 code with this document and passes with 33/33 commands, 10 pages, 5 plugins and 3 HTTP routes.
+
 **Coverage conclusion:** the v2 inventory is complete; the GPUI implementation has started with the shell only. Phase 0 (POC) and the phases in `README.md` are required before v3 can claim parity.
