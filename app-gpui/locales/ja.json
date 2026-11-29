@@ -298,5 +298,12 @@
   "Special thanks": "スペシャルサンクス",
   "Original author and maintainer.": "原作者・メンテナー。",
   "UI and UX support.": "UI/UX を支援。",
-  "View license on GitHub": "GitHub でライセンスを見る"
+  "View license on GitHub": "GitHub でライセンスを見る",
+  "Don\u0027t show again": "今後表示しない",
+  "Donate": "支援する",
+  "Download & install": "ダウンロードしてインストール",
+  "Downloading installer…": "インストーラーをダウンロード中…",
+  "Installer launched": "インストーラーを起動しました",
+  "Update download failed: {error}": "更新のダウンロードに失敗しました: {error}",
+  "No update available.": "利用可能な更新はありません。"
 }

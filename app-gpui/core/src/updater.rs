@@ -16,6 +16,8 @@ pub struct UpdateInfo {
     pub available: bool,
     pub notes: String,
     pub url: String,
+    /// Prefer the Windows installer asset when the release provides one.
+    pub download_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -24,6 +26,14 @@ struct Release {
     html_url: String,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
 }
 
 pub async fn check(current: &str) -> Result<UpdateInfo, String> {
@@ -59,7 +69,64 @@ pub async fn check(current: &str) -> Result<UpdateInfo, String> {
         available,
         notes: release.body,
         url: release.html_url,
+        download_url: select_installer(&release.assets),
     })
+}
+
+fn select_installer(assets: &[ReleaseAsset]) -> Option<String> {
+    let installers: Vec<&ReleaseAsset> = assets
+        .iter()
+        .filter(|asset| {
+            let name = asset.name.to_lowercase();
+            name.ends_with(".exe") || name.ends_with(".msi")
+        })
+        .collect();
+    installers
+        .iter()
+        .find(|asset| {
+            let name = asset.name.to_lowercase();
+            name.ends_with(".exe") && (name.contains("setup") || name.contains("installer"))
+        })
+        .or_else(|| installers.iter().find(|asset| asset.name.to_lowercase().ends_with(".exe")))
+        .or_else(|| installers.first())
+        .map(|asset| asset.browser_download_url.clone())
+}
+
+/// Download the installer to a temporary directory. Signature verification is
+/// intentionally left to the release pipeline for now.
+pub async fn download(url: &str) -> Result<std::path::PathBuf, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("vmix-utility/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|error| format!("HTTP client: {error}"))?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| format!("Download update: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Download update returned {}",
+            response.status().as_u16()
+        ));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("Read update: {error}"))?;
+    let name = url
+        .split('/')
+        .next_back()
+        .unwrap_or("vmix-utility-update.exe")
+        .split('?')
+        .next()
+        .unwrap_or("vmix-utility-update.exe")
+        .to_string();
+    let directory = std::env::temp_dir().join("vmix-utility-updates");
+    std::fs::create_dir_all(&directory).map_err(|error| format!("Create update directory: {error}"))?;
+    let path = directory.join(name);
+    std::fs::write(&path, &bytes).map_err(|error| format!("Write update: {error}"))?;
+    Ok(path)
 }
 
 fn version_tuple(version: &str) -> (u64, u64, u64) {
@@ -87,13 +154,29 @@ fn version_tuple(version: &str) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::version_tuple;
+    use super::{select_installer, version_tuple, ReleaseAsset};
 
     #[test]
     fn parses_versions() {
         assert_eq!(version_tuple("3.0.0"), (3, 0, 0));
         assert_eq!(version_tuple("v3.1.2-beta.1"), (3, 1, 2));
         assert_eq!(version_tuple("garbage"), (0, 0, 0));
+    }
+
+    #[test]
+    fn selects_windows_installer() {
+        let assets = vec![
+            ReleaseAsset {
+                name: "vmix-utility_3.0.0_x64.msi".to_string(),
+                browser_download_url: "https://example/msi".to_string(),
+            },
+            ReleaseAsset {
+                name: "vmix-utility_3.0.0_x64-setup.exe".to_string(),
+                browser_download_url: "https://example/setup".to_string(),
+            },
+        ];
+        assert_eq!(select_installer(&assets).as_deref(), Some("https://example/setup"));
+        assert_eq!(select_installer(&[]), None);
     }
 
     #[test]

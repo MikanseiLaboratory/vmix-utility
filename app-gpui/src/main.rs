@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, div, px, size,
+    Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, px, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -108,6 +108,7 @@ pub(crate) enum AppEvent {
     ShowWindow,
     QuitApp,
     UpdateChecked(Result<UpdateInfo, String>),
+    UpdateDownloaded(Result<std::path::PathBuf, String>),
     ExportLogs {
         path: Option<std::path::PathBuf>,
         text: String,
@@ -407,7 +408,7 @@ impl Render for ListsWindow {
                             .gap_2()
                             .p_3()
                             .rounded_lg()
-                            .bg(p.surface)
+                            .bg(p.glass)
                             .border_1()
                             .border_color(p.border)
                             .child(
@@ -532,8 +533,10 @@ struct Shell {
     shortcut_params: Vec<ShortcutParam>,
     shortcut_batch: bool,
     update_checking: bool,
+    update_downloading: bool,
     update_status: Option<String>,
     update_url: Option<String>,
+    update_download_url: Option<String>,
     log_search: Entity<InputState>,
     log_level_filter: String,
     marking: bool,
@@ -586,6 +589,7 @@ impl Shell {
 
         let settings = core.config.settings();
         let i18n = I18n::load(&settings.locale);
+        let show_donation = core.config.should_show_donation_prompt();
         let add_host = cx.new(|cx| InputState::new(window, cx).placeholder("127.0.0.1"));
         let add_port = cx.new(|cx| InputState::new(window, cx).placeholder("8088"));
         let add_label = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Label (optional)")));
@@ -773,8 +777,10 @@ impl Shell {
             shortcut_params: Vec::new(),
             shortcut_batch: false,
             update_checking: false,
+            update_downloading: false,
             update_status: None,
             update_url: None,
+            update_download_url: None,
             log_search,
             log_level_filter: "all".to_string(),
             marking: false,
@@ -790,7 +796,7 @@ impl Shell {
             show_add_connection: false,
             show_scan: false,
             settings_tab: 0,
-            show_donation: false,
+            show_donation,
             settings_http_enabled: settings.http_server_enabled,
             settings_multiview_enabled: settings.multiviewer_enabled,
             settings_log_enabled: logging.enabled,
@@ -954,6 +960,29 @@ impl Shell {
                     }
                 }
             }
+            AppEvent::UpdateDownloaded(result) => {
+                self.update_downloading = false;
+                match result {
+                    Ok(path) => match open::that(&path) {
+                        Ok(()) => {
+                            self.toast = Some(self.tr("Installer launched"));
+                            self.error = None;
+                        }
+                        Err(error) => {
+                            self.error = Some(self.tr_args(
+                                "Update download failed: {error}",
+                                &[("error", error.to_string())],
+                            ));
+                        }
+                    },
+                    Err(error) => {
+                        self.error = Some(self.tr_args(
+                            "Update download failed: {error}",
+                            &[("error", error)],
+                        ));
+                    }
+                }
+            }
             AppEvent::UpdateChecked(result) => {
                 self.update_checking = false;
                 match result {
@@ -964,12 +993,14 @@ impl Shell {
                             &[("version", info.latest.clone())],
                         ));
                             self.update_url = Some(info.url);
+                            self.update_download_url = info.download_url;
                         } else {
                             self.update_status = Some(self.tr_args(
                             "Latest version (v{version}).",
                             &[("version", info.current.clone())],
                         ));
                             self.update_url = None;
+                            self.update_download_url = None;
                         }
                     }
                     Err(error) => {
@@ -1976,7 +2007,7 @@ impl Shell {
                             .gap_2()
                             .p_3()
                             .rounded_xl()
-                            .bg(p.surface)
+                            .bg(p.glass)
                             .border_1()
                             .border_color(p.border)
                             .child(Input::new(&self.shortcut_search))
@@ -2034,7 +2065,7 @@ impl Shell {
                                         .gap_3()
                                         .p_4()
                                         .rounded_lg()
-                                        .bg(p.surface)
+                                        .bg(p.glass)
                                         .border_1()
                                         .border_color(p.border)
                                         .child(
@@ -2328,7 +2359,7 @@ impl Shell {
                                         .gap_2()
                                         .p_8()
                                         .rounded_xl()
-                                        .bg(p.surface)
+                                        .bg(p.glass)
                                         .border_1()
                                         .border_color(p.border)
                                         .child(
@@ -2348,16 +2379,37 @@ impl Shell {
             )
     }
 
+    fn download_update(&mut self) {
+        let Some(url) = self.update_download_url.clone() else {
+            self.error = Some(self.tr("No update available."));
+            return;
+        };
+        self.update_downloading = true;
+        self.update_status = Some(self.tr("Downloading installer…"));
+        let runtime = Arc::clone(&self.runtime);
+        let tx = self.tx.clone();
+        runtime.spawn(async move {
+            let result = vmix_utility_core::updater::download(&url).await;
+            let _ = tx.send(AppEvent::UpdateDownloaded(result));
+        });
+    }
+
     fn check_updates(&mut self) {
         self.update_checking = true;
         self.update_status = Some(self.tr("Checking…"));
         self.update_url = None;
+        self.update_download_url = None;
         let runtime = Arc::clone(&self.runtime);
         let tx = self.tx.clone();
         runtime.spawn(async move {
             let result = vmix_utility_core::updater::check(env!("CARGO_PKG_VERSION")).await;
             let _ = tx.send(AppEvent::UpdateChecked(result));
         });
+    }
+
+    fn close_donation(&mut self, permanently: bool) {
+        let _ = self.core.config.dismiss_donation_prompt(permanently);
+        self.show_donation = false;
     }
 
     fn refresh_statuses(&mut self) {
@@ -2458,7 +2510,7 @@ impl Shell {
                         .gap_2()
                         .p_8()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -2574,7 +2626,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(if active { p.accent.alpha(0.45) } else { p.border })
                     .child(
@@ -2793,7 +2845,7 @@ impl Shell {
                     .gap_4()
                     .p_5()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .shadow_lg()
@@ -2887,7 +2939,7 @@ impl Shell {
             .gap_2()
             .p_3()
             .rounded_lg()
-            .bg(p.surface)
+            .bg(p.glass)
             .border_1()
             .border_color(p.border)
             .child(
@@ -3052,7 +3104,7 @@ impl Shell {
                     .rounded_xl()
                     .border_1()
                     .border_color(p.border)
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .overflow_hidden()
                     .flex()
                     .flex_col()
@@ -3310,7 +3362,7 @@ impl Shell {
                         .gap_2()
                         .py_10()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -3347,7 +3399,7 @@ impl Shell {
                             .gap_2()
                             .py_10()
                             .rounded_xl()
-                            .bg(p.surface)
+                            .bg(p.glass)
                             .border_1()
                             .border_color(p.border)
                             .child(
@@ -3381,7 +3433,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -3612,7 +3664,7 @@ impl Shell {
                         .gap_2()
                         .py_10()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -3647,7 +3699,7 @@ impl Shell {
                         .gap_4()
                         .p_5()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -3973,7 +4025,7 @@ impl Shell {
                         .gap_2()
                         .py_10()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -3997,7 +4049,7 @@ impl Shell {
                         .gap_4()
                         .p_5()
                         .rounded_xl()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.border)
                         .child(
@@ -4237,7 +4289,7 @@ impl Shell {
                     .gap_3()
                     .p_5()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4302,7 +4354,7 @@ impl Shell {
                     .gap_3()
                     .p_5()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4351,7 +4403,7 @@ impl Shell {
             .gap_3()
             .p_5()
             .rounded_xl()
-            .bg(p.surface)
+            .bg(p.glass)
             .border_1()
             .border_color(p.border)
             .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("HTTP server / Multiviewer")))
@@ -4436,7 +4488,7 @@ impl Shell {
             .gap_3()
             .p_5()
             .rounded_xl()
-            .bg(p.surface)
+            .bg(p.glass)
             .border_1()
             .border_color(p.border)
             .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Logging")))
@@ -4512,7 +4564,7 @@ impl Shell {
             .gap_3()
             .p_5()
             .rounded_xl()
-            .bg(p.surface)
+            .bg(p.glass)
             .border_1()
             .border_color(p.border)
             .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Updates")))
@@ -4546,6 +4598,24 @@ impl Shell {
                                 cx.notify();
                             })),
                     )
+                    .when(self.update_download_url.is_some(), |this| {
+                        this.child(
+                            Button::new("download-update")
+                                .primary()
+                                .icon(IconName::Download)
+                                .label(if self.update_downloading {
+                                    self.tr("Downloading installer…")
+                                } else {
+                                    self.tr("Download & install")
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.update_downloading {
+                                        this.download_update();
+                                    }
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .when_some(self.update_url.clone(), |this, url| {
                         this.child(
                             Button::new("open-update-release")
@@ -4724,7 +4794,7 @@ impl Shell {
                     .gap_4()
                     .p_5()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4793,7 +4863,7 @@ impl Shell {
                     .gap_2()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4835,7 +4905,7 @@ impl Shell {
                 div()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .flex()
@@ -4862,7 +4932,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4933,7 +5003,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -4994,7 +5064,7 @@ impl Shell {
                     .inset_0()
                     .bg(p.background.alpha(0.78))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.show_donation = false;
+                        this.close_donation(false);
                         cx.notify();
                     })),
             )
@@ -5008,7 +5078,7 @@ impl Shell {
                     .gap_3()
                     .p_6()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .shadow_lg()
@@ -5048,7 +5118,16 @@ impl Shell {
                                     .outline()
                                     .label(self.tr("Close"))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.show_donation = false;
+                                        this.close_donation(false);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("donation-never")
+                                    .ghost()
+                                    .label(self.tr("Don't show again"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.close_donation(true);
                                         cx.notify();
                                     })),
                             )
@@ -5190,7 +5269,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -5279,7 +5358,7 @@ impl Shell {
                     .gap_3()
                     .p_4()
                     .rounded_xl()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .child(
@@ -5489,7 +5568,7 @@ impl Shell {
                     .rounded_xl()
                     .border_1()
                     .border_color(p.border)
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .overflow_hidden()
                     .flex()
                     .flex_col()
@@ -5602,7 +5681,7 @@ impl Shell {
                     .mt_4()
                     .p_4()
                     .rounded_lg()
-                    .bg(p.surface)
+                    .bg(p.glass)
                     .border_1()
                     .border_color(p.border)
                     .text_color(p.muted_fg)
@@ -5750,9 +5829,14 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .size_full()
-            .bg(p.background)
+            .bg(linear_gradient(
+                    135.0,
+                    linear_color_stop(p.background, 0.0),
+                    linear_color_stop(p.sidebar, 1.0),
+                ))
             .text_color(p.text)
             .font_family("Yu Gothic UI")
+
             .child(
                 div()
                     .flex()
@@ -6106,7 +6190,7 @@ impl Render for Shell {
                         .px_4()
                         .py_3()
                         .rounded_lg()
-                        .bg(p.surface)
+                        .bg(p.glass)
                         .border_1()
                         .border_color(p.success)
                         .shadow_lg()

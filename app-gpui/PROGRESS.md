@@ -105,6 +105,18 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Update install and donation lifecycle (round 17)
+
+- GitHub release assets are screened for a Windows setup `.exe` (fallback
+  `.msi`); Download & install fetches the installer to a temp directory and
+  opens it. Signature verification and silent replacement remain.
+- Donation prompt follows the v2 lifecycle: first launch and then at most once
+  every 30 days, recorded in `donation_prompt`; "Don't show again" persists the
+  permanent dismissal.
+- Added neutral gradient/elevated opaque surfaces. True transparency was
+  reverted because it exposed the desktop wallpaper through the window.
+- Core tests include installer-asset selection.
+
 ## Native dialog and credits (round 16)
 
 - Logs now has Export logs using a native `rfd` save dialog. The dialog runs on a

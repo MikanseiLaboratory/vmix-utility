@@ -80,6 +80,35 @@ impl ConfigStore {
         config.donation_prompt.clone().unwrap_or_default()
     }
 
+    /// Show the donation prompt on first launch and at most once every 30 days.
+    pub fn should_show_donation_prompt(&self) -> bool {
+        let prompt = self.donation_prompt();
+        if prompt.permanently_dismissed {
+            return false;
+        }
+        let Some(last_shown) = prompt.last_shown.as_deref() else {
+            return true;
+        };
+        match chrono::DateTime::parse_from_rfc3339(last_shown) {
+            Ok(last_shown) => {
+                let elapsed = chrono::Utc::now().signed_duration_since(last_shown.with_timezone(&chrono::Utc));
+                elapsed >= chrono::Duration::days(30)
+            }
+            Err(_) => true,
+        }
+    }
+
+    /// Record a donation-prompt dismissal, optionally permanently.
+    pub fn dismiss_donation_prompt(&self, permanently: bool) -> Result<(), String> {
+        let mut prompt = self.donation_prompt();
+        prompt.last_shown = Some(chrono::Utc::now().to_rfc3339());
+        if permanently {
+            prompt.permanently_dismissed = true;
+        }
+        self.set_donation_prompt(prompt);
+        self.save().map(|_| ())
+    }
+
     pub fn connections(&self) -> Vec<ConnectionConfig> {
         let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         config.connections.clone()
