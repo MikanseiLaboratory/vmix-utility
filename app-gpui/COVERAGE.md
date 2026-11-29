@@ -38,9 +38,10 @@
 | Area | State |
 | --- | --- |
 | Core config / connection manager / logging | ✅ Live |
-| Connections page | 🚧 Add/connect/disconnect/remove, label, auto-refresh, status/version/preset/PGM/PVW; scan pending |
+| Connections page | 🚧 Add/connect/disconnect/remove, label, auto-refresh, status, network scan; per-connection polling pending |
 | Input Manager | 🚧 Live table, rename/delete; search/copy/sort pending |
 | Logs | 🚧 Basic in-memory view with config/connect logs |
+| List Manager | 🚧 VideoLists/items/SelectIndex; popout and host selector pending |
 | Other pages | ⬜ Placeholder |
 | Tray / HTTP server / updater / packaging | ⬜ Not started |
 

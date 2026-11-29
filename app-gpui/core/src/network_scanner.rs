@@ -86,6 +86,7 @@ pub async fn scan_network_for_vmix(interface_name: String, connected_hosts: &[St
         connected_hosts.iter().cloned().collect();
     
     // 並行実行数を制限するセマフォ
+    crate::app_log!(info, "Network scan started on {} ({} connected hosts excluded)", interface_name, connected_hosts.len());
     let semaphore = Arc::new(Semaphore::new(50));
     let mut tasks = vec![];
     let mut results = Vec::new();
@@ -125,6 +126,7 @@ pub async fn scan_network_for_vmix(interface_name: String, connected_hosts: &[St
         }
     }
     
+    crate::app_log!(info, "Network scan finished: {} vMix host(s) found", results.len());
     Ok(results)
 }
 

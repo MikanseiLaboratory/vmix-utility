@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use vmix_utility_core::logging::{snapshot, LogLine};
-use vmix_utility_core::types::{AutoRefreshConfig, VmixConnection, VmixInput};
+use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
+use vmix_utility_core::types::{AutoRefreshConfig, VmixConnection, VmixInput, VmixVideoListInput};
 use vmix_utility_core::Core;
 
 const NAV: [(&str, &str); 10] = [
@@ -29,6 +30,7 @@ const NAV: [(&str, &str); 10] = [
 
 const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
+const PAGE_LISTS: usize = 4;
 const PAGE_LOGS: usize = 7;
 
 const SIDEBAR: u32 = 0x171a21;
@@ -53,6 +55,12 @@ enum AppEvent {
         host: String,
         result: Result<Vec<VmixInput>, String>,
     },
+    Interfaces(Vec<NetworkInterface>),
+    ScanResults(Result<Vec<VmixScanResult>, String>),
+    VideoLists {
+        host: String,
+        result: Result<Vec<VmixVideoListInput>, String>,
+    },
     Error(String),
 }
 
@@ -75,6 +83,13 @@ struct Shell {
     editing_input_key: Option<String>,
     deleting_input_key: Option<String>,
     auto_refresh: HashMap<String, AutoRefreshConfig>,
+    video_lists: Vec<VmixVideoListInput>,
+    video_lists_loading: bool,
+    interfaces: Vec<NetworkInterface>,
+    selected_interface: Option<String>,
+    scanning: bool,
+    scan_performed: bool,
+    scan_results: Vec<VmixScanResult>,
 }
 
 impl Shell {
@@ -128,6 +143,16 @@ impl Shell {
             }
         });
 
+        let iface_tx = tx.clone();
+        runtime.spawn(async move {
+            let interfaces = tokio::task::spawn_blocking(get_network_interfaces)
+                .await
+                .ok()
+                .and_then(|result| result.ok())
+                .unwrap_or_default();
+            let _ = iface_tx.send(AppEvent::Interfaces(interfaces));
+        });
+
         Self {
             core,
             runtime,
@@ -147,6 +172,13 @@ impl Shell {
             editing_input_key: None,
             deleting_input_key: None,
             auto_refresh,
+            video_lists: Vec::new(),
+            video_lists_loading: false,
+            interfaces: Vec::new(),
+            selected_interface: None,
+            scanning: false,
+            scan_performed: false,
+            scan_results: Vec::new(),
         }
     }
 
@@ -209,8 +241,38 @@ impl Shell {
                     }
                 }
             }
+            AppEvent::Interfaces(interfaces) => {
+                if self.selected_interface.is_none() {
+                    self.selected_interface = interfaces.first().map(|interface| interface.name.clone());
+                }
+                self.interfaces = interfaces;
+            }
+            AppEvent::ScanResults(result) => {
+                self.scanning = false;
+                match result {
+                    Ok(results) => {
+                        self.scan_results = results;
+                        self.error = None;
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+            }
+            AppEvent::VideoLists { host, result } => {
+                self.video_lists_loading = false;
+                if self.selected_host.as_ref() == Some(&host) {
+                    match result {
+                        Ok(lists) => {
+                            self.video_lists = lists;
+                            self.error = None;
+                        }
+                        Err(error) => self.error = Some(error),
+                    }
+                }
+            }
             AppEvent::Error(error) => {
                 self.connecting = None;
+                self.scanning = false;
+                self.video_lists_loading = false;
                 self.error = Some(error);
             }
         }
@@ -262,7 +324,10 @@ impl Shell {
             .unwrap_or(8088);
         let label = self.add_label.read(cx).value().trim().to_string();
         let label = if label.is_empty() { None } else { Some(label) };
+        self.add_host(host, port, label);
+    }
 
+    fn add_host(&mut self, host: String, port: u16, label: Option<String>) {
         self.connecting = Some(host.clone());
         self.error = None;
         let core = Arc::clone(&self.core);
@@ -369,10 +434,79 @@ impl Shell {
         });
     }
 
+    fn load_video_lists(&mut self) {
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        self.video_lists_loading = true;
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = core.connections.video_lists(&host, Some(port)).await;
+            let _ = tx.send(AppEvent::VideoLists { host, result });
+        });
+    }
+
+    fn select_video_item(
+        &mut self,
+        host: String,
+        port: u16,
+        input_number: i32,
+        item_index: i32,
+    ) {
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core
+                .connections
+                .select_video_list_item(&host, Some(port), input_number, item_index)
+                .await
+            {
+                Ok(()) => match core.connections.video_lists(&host, Some(port)).await {
+                    Ok(lists) => {
+                        let _ = tx.send(AppEvent::VideoLists {
+                            host,
+                            result: Ok(lists),
+                        });
+                    }
+                    Err(error) => {
+                        let _ = tx.send(AppEvent::Error(error));
+                    }
+                },
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
+    }
+
+    fn scan_network(&mut self) {
+        let Some(interface) = self.selected_interface.clone() else {
+            self.error = Some("No network interface is selected.".to_string());
+            return;
+        };
+        self.scanning = true;
+        self.scan_performed = true;
+        self.scan_results.clear();
+        self.error = None;
+        let hosts = self.core.connections.hosts();
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            let result = scan_network_for_vmix(interface, &hosts)
+                .await
+                .map_err(|error| error.to_string());
+            let _ = tx.send(AppEvent::ScanResults(result));
+        });
+    }
+
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
         if index == PAGE_INPUTS {
             self.load_inputs();
+        }
+        if index == PAGE_LISTS {
+            self.load_video_lists();
         }
     }
 
@@ -664,6 +798,123 @@ impl Shell {
                             .child(format!("PGM {} / PVW {}", status.active_input, status.preview_input)),
                     )
             }))
+            .child(self.render_scan_card(cx))
+    }
+
+    fn render_scan_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selected_interface.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(CARD))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().text_sm().text_color(rgb(MUTED)).child("Network scan"))
+                    .child(
+                        div()
+                            .id("scan-network")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(if self.scanning { rgb(0x374151) } else { rgb(ACCENT) })
+                            .text_color(rgb(0xffffff))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.scanning {
+                                    this.scan_network();
+                                    cx.notify();
+                                }
+                            }))
+                            .child(if self.scanning { "Scanning…" } else { "Scan" }),
+                    ),
+            )
+            .when(self.interfaces.is_empty(), |this| {
+                this.child(div().text_sm().text_color(rgb(MUTED)).child("ネットワークインターフェースを取得中…"))
+            })
+            .when(
+                self.scan_performed
+                    && !self.scanning
+                    && self.scan_results.iter().filter(|result| result.is_vmix).count() == 0,
+                |this| {
+                    this.child(div().text_sm().text_color(rgb(MUTED)).child("vMix は見つかりませんでした。"))
+                },
+            )
+            .children(self.interfaces.iter().enumerate().map(|(index, interface)| {
+                let name = interface.name.clone();
+                let is_selected = selected.as_deref() == Some(interface.name.as_str());
+                div()
+                    .id(("interface", index))
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(if is_selected { rgb(0x2b3242) } else { rgb(0x1f2937) })
+                    .text_sm()
+                    .text_color(if is_selected { rgb(0xe6e8ee) } else { rgb(MUTED) })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected_interface = Some(name.clone());
+                        cx.notify();
+                    }))
+                    .child(format!("{} ({})", interface.name, interface.ip_address))
+            }))
+            .children(
+                self.scan_results
+                    .iter()
+                    .filter(|result| result.is_vmix)
+                    .enumerate()
+                    .map(|(index, result)| {
+                        let ip = result.ip_address.clone();
+                        let port = result.port;
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(0x11151c))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_sm()
+                                    .child(format!("{}:{}", result.ip_address, result.port)),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgb(MUTED))
+                                    .child(format!("{} ms", result.response_time)),
+                            )
+                            .child(
+                                div()
+                                    .id(("add-scan-result", index))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(ACCENT))
+                                    .text_sm()
+                                    .text_color(rgb(0xffffff))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.add_host(
+                                            ip.clone(),
+                                            port,
+                                            Some(format!("vMix ({ip})")),
+                                        );
+                                        cx.notify();
+                                    }))
+                                    .child("Add"),
+                            )
+                    }),
+            )
     }
 
     fn render_inputs(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -874,6 +1125,155 @@ impl Shell {
             )
     }
 
+    fn render_lists(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let host = self.selected_host.clone().unwrap_or_default();
+        let port = self.selected_port();
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child("List Manager"),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_full()
+                            .bg(rgb(0x1f2937))
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child(format!("{} VideoLists", self.video_lists.len())),
+                    )
+                    .child(
+                        div()
+                            .id("refresh-lists")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(0x1f2937))
+                            .text_color(rgb(0xe6e8ee))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.load_video_lists();
+                                cx.notify();
+                            }))
+                            .child("Refresh"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child("VideoList の項目を選択します。選択は vMix の SelectIndex で反映されます。"),
+            )
+            .when(self.selected_host.is_none(), |this| {
+                this.child(div().text_color(rgb(MUTED)).child("接続を選択してください。"))
+            })
+            .when(self.video_lists_loading, |this| {
+                this.child(div().text_color(rgb(MUTED)).child("読み込み中…"))
+            })
+            .when(
+                self.selected_host.is_some() && !self.video_lists_loading && self.video_lists.is_empty(),
+                |this| {
+                    this.child(div().text_color(rgb(MUTED)).child("VideoList が見つかりません。"))
+                },
+            )
+            .children(self.video_lists.iter().map(|list| {
+                let row_host = host.clone();
+                let row_port = port;
+                let list_number = list.number;
+                let selected_index = list.selected_index;
+                let items = list.items.clone();
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(CARD))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(list.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgb(MUTED))
+                                    .child(format!(
+                                        "#{} / {} items / selected {}",
+                                        list.number,
+                                        list.items.len(),
+                                        selected_index.map(|index| index + 1).unwrap_or(0)
+                                    )),
+                            ),
+                    )
+                    .when(items.is_empty(), |this| {
+                        this.child(div().text_sm().text_color(rgb(MUTED)).child("項目がありません。"))
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .children(items.iter().enumerate().map(|(index, item)| {
+                                let click_host = row_host.clone();
+                                let item_index = index as i32;
+                                let selected = item.selected || selected_index == Some(item_index);
+                                let enabled = item.enabled;
+                                div()
+                                    .id(("list-item", (list_number as usize) * 1000 + index))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(if selected {
+                                        rgb(0x123524)
+                                    } else if enabled {
+                                        rgb(0x1f2937)
+                                    } else {
+                                        rgb(0x2a1d1d)
+                                    })
+                                    .text_sm()
+                                    .text_color(if !enabled {
+                                        rgb(0x7a6a6a)
+                                    } else if selected {
+                                        rgb(0x6ee7b7)
+                                    } else {
+                                        rgb(0xe6e8ee)
+                                    })
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.select_video_item(
+                                            click_host.clone(),
+                                            row_port,
+                                            list_number,
+                                            item_index,
+                                        );
+                                        cx.notify();
+                                    }))
+                                    .child(format!("{}. {}", index + 1, item.title))
+                            })),
+                    )
+            }))
+    }
+
     fn render_logs(&self) -> impl IntoElement {
         let lines = snapshot(None, Some(400));
         div()
@@ -1005,10 +1405,14 @@ impl Render for Shell {
                             .when(self.nav == PAGE_INPUTS, |this| {
                                 this.child(self.render_inputs(cx))
                             })
+                            .when(self.nav == PAGE_LISTS, |this| {
+                                this.child(self.render_lists(cx))
+                            })
                             .when(self.nav == PAGE_LOGS, |this| this.child(self.render_logs()))
                             .when(
                                 self.nav != PAGE_CONNECTIONS
                                     && self.nav != PAGE_INPUTS
+                                    && self.nav != PAGE_LISTS
                                     && self.nav != PAGE_LOGS,
                                 |this| this.child(self.render_placeholder()),
                             ),

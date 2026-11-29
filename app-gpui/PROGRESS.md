@@ -47,10 +47,22 @@
 - Config policy: a valid v2 `config.json` is no longer rewritten at startup;
   only user changes save it.
 
+## Done (round 3)
+
+- Connections: network interface selection and scan, result rows with Add &
+  Connect, "not found" state, scan start/finish logs. Verified on Ethernet 6
+  (192.168.3.44): 6 s scan, 0 vMix hosts (localhost is excluded as connected).
+- List Manager: loads VideoLists for the selected host, renders items, selects
+  via `SelectIndex`, loading/empty states. The running vMix preset has no
+  VideoList inputs, so the empty state was verified.
+- Logs shows the config load and scan start/finish entries.
+
 ## In progress
 
-- Network scan (interfaces + results), per-connection auto-refresh polling.
-- Input Manager search/copy/sort; List Manager and secondary windows.
+- Per-connection auto-refresh polling (settings persist but the UI still polls
+  at a fixed 750 ms).
+- List Manager host selector and popout/secondary window; Input Manager
+  search/copy/sort.
 - Video Seeker, Settings, Shortcut Generator, Blank Generator, Multiview,
   About.
 - Tray, HTTP/WS server, updater, packaging.
