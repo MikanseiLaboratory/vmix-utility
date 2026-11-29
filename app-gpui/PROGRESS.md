@@ -105,6 +105,17 @@
 - Port conflict note: the v2 Tauri app was stopped so v3 could bind 8089. It
   reported the bind error correctly before the restart.
 
+## Shortcut Generator (round 9)
+
+- Loaded all 795 shortcuts from the v2 JSON catalog; searchable function list
+  and a parameter builder with `=` / `+=` / `-=` operators.
+- Generates the HTTP API URL with percent-encoded relative values
+  (`Duration=%2B%3D1000`) and the raw Script API form (`Duration+=1000`).
+- Copy URL/Script to the clipboard and open the Tally page; uses the selected
+  vMix host/port.
+- Verified Cut and Fade on the live connection, including clipboard copy.
+- Batch mode (one command applied to every input) and favorites remain.
+
 ## Video Seeker timeline (round 8)
 
 - Added a normalized 0..1000 timeline slider with a `SliderEvent` subscription.

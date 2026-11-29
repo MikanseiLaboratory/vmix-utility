@@ -7684,8 +7684,11 @@ dependencies = [
  "env_logger",
  "gpui-kit",
  "open",
+ "serde",
+ "serde_json",
  "single-instance",
  "tokio",
+ "urlencoding",
  "vmix-utility-core",
  "windows 0.62.2",
 ]

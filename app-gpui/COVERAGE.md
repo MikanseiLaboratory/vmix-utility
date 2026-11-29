@@ -46,6 +46,7 @@
 | Settings / About | 🚧 Config UI and links; save/theme verification pending |
 | HTTP/WS + Multiview | ✅ Ported server, startup/Save apply, GPUI Multiview, live WS snapshot |
 | Blank Generator | 🚧 Black/Transparent bulk AddInput; creation QA pending |
+| Shortcut Generator | 🚧 795-function catalog, parameter builder, URL/Script, copy, Tally; batch mode pending |
 | Other pages | ⬜ Placeholder |
 | Tray / HTTP server / updater / packaging | ⬜ Not started |
 

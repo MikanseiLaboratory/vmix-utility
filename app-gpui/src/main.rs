@@ -7,6 +7,7 @@ use gpui_kit::{
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
     Window, WindowBounds, WindowOptions, div, px, size,
 };
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,10 +58,31 @@ const NAV_SHORT_EN: [&str; 10] = [
     "Conn", "SG", "Blank", "Input", "List", "Seek", "MV", "Logs", "Set", "Info",
 ];
 
+#[derive(Clone, Deserialize)]
+struct ShortcutDef {
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Description")]
+    description: String,
+    #[serde(rename = "Parameters")]
+    parameters: Option<Vec<String>>,
+}
+
+struct ShortcutParam {
+    key: String,
+    value: Entity<InputState>,
+    operator: i8,
+}
+
+fn load_shortcut_defs() -> Vec<ShortcutDef> {
+    serde_json::from_str(include_str!("../assets/shortcuts.json")).unwrap_or_default()
+}
+
 const PAGE_CONNECTIONS: usize = 0;
 const PAGE_INPUTS: usize = 3;
 const PAGE_LISTS: usize = 4;
 const PAGE_SEEKER: usize = 5;
+const PAGE_SHORTCUT: usize = 1;
 const PAGE_MULTIVIEW: usize = 6;
 const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
@@ -133,6 +155,10 @@ struct Shell {
     _seek_subscription: gpui_kit::Subscription,
     seek_dragging: bool,
     seek_preview_permille: Option<f32>,
+    shortcut_defs: Vec<ShortcutDef>,
+    shortcut_search: Entity<InputState>,
+    selected_shortcut: Option<String>,
+    shortcut_params: Vec<ShortcutParam>,
     marking: bool,
     toast: Option<String>,
     settings_ip: Entity<InputState>,
@@ -186,6 +212,7 @@ impl Shell {
         let input_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search inputs"));
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder("Frame"));
+        let shortcut_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search functions"));
         let seek_slider = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
@@ -328,6 +355,10 @@ impl Shell {
             _seek_subscription: seek_subscription,
             seek_dragging: false,
             seek_preview_permille: None,
+            shortcut_defs: load_shortcut_defs(),
+            shortcut_search,
+            selected_shortcut: None,
+            shortcut_params: Vec::new(),
             marking: false,
             toast: None,
             settings_ip,
@@ -1059,6 +1090,479 @@ impl Shell {
         } else {
             NAV_JA[index]
         }
+    }
+
+    fn select_shortcut(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(def) = self
+            .shortcut_defs
+            .iter()
+            .find(|definition| definition.name == name)
+            .cloned()
+        else {
+            return;
+        };
+        self.shortcut_params = def
+            .parameters
+            .clone()
+            .unwrap_or_default()
+            .iter()
+            .map(|key| {
+                let value = cx.new(|cx| InputState::new(window, cx).placeholder(key.clone()));
+                ShortcutParam {
+                    key: key.clone(),
+                    value,
+                    operator: 0,
+                }
+            })
+            .collect();
+        self.selected_shortcut = Some(def.name);
+        self.toast = None;
+        self.error = None;
+    }
+
+    fn current_shortcut(&self) -> Option<&ShortcutDef> {
+        let name = self.selected_shortcut.as_ref()?;
+        self.shortcut_defs
+            .iter()
+            .find(|definition| &definition.name == name)
+    }
+
+    fn shortcut_endpoint(&self) -> (String, u16) {
+        let settings = self.core.config.settings();
+        let host = self
+            .selected_host
+            .clone()
+            .unwrap_or(settings.default_vmix_ip);
+        let port = self
+            .statuses
+            .iter()
+            .find(|status| Some(&status.host) == self.selected_host.as_ref())
+            .map(|status| status.port)
+            .unwrap_or(settings.default_vmix_port);
+        (host, port)
+    }
+
+    fn shortcut_url(&self, cx: &Context<Self>) -> String {
+        let Some(def) = self.current_shortcut() else {
+            return String::new();
+        };
+        let (host, port) = self.shortcut_endpoint();
+        let mut url = format!(
+            "http://{}:{}/api?Function={}",
+            host,
+            port,
+            urlencoding::encode(&def.name)
+        );
+        for param in &self.shortcut_params {
+            let value = param.value.read(cx).value().trim().to_string();
+            if value.is_empty() {
+                continue;
+            }
+            let composed = match param.operator {
+                1 => format!("+={value}"),
+                -1 => format!("-={value}"),
+                _ => value,
+            };
+            url.push_str(&format!(
+                "&{}={}",
+                param.key,
+                urlencoding::encode(&composed)
+            ));
+        }
+        url
+    }
+
+    fn shortcut_script(&self, cx: &Context<Self>) -> String {
+        let Some(def) = self.current_shortcut() else {
+            return String::new();
+        };
+        let mut script = format!("Function={}", def.name);
+        for param in &self.shortcut_params {
+            let value = param.value.read(cx).value().trim().to_string();
+            if value.is_empty() {
+                continue;
+            }
+            let composed = match param.operator {
+                1 => format!("+={value}"),
+                -1 => format!("-={value}"),
+                _ => value,
+            };
+            script.push_str(&format!("&{}={}", param.key, composed));
+        }
+        script
+    }
+
+    fn copy_shortcut(&mut self, kind: &str, cx: &mut Context<Self>) {
+        let text = if kind == "url" {
+            self.shortcut_url(cx)
+        } else {
+            self.shortcut_script(cx)
+        };
+        if text.is_empty() {
+            self.error = Some("Select a function first.".to_string());
+            return;
+        }
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+        self.toast = Some("Copied to clipboard".to_string());
+        self.error = None;
+    }
+
+    fn open_tally(&mut self, cx: &mut Context<Self>) {
+        let key = self
+            .shortcut_params
+            .iter()
+            .find(|param| param.key == "Input")
+            .map(|param| param.value.read(cx).value().trim().to_string())
+            .unwrap_or_default();
+        if key.is_empty() {
+            self.error = Some("Enter an Input key before opening Tally.".to_string());
+            return;
+        }
+        let (host, port) = self.shortcut_endpoint();
+        let url = format!(
+            "http://{}:{}/tally/?key={}",
+            host,
+            port,
+            urlencoding::encode(&key)
+        );
+        self.open_url(&url);
+    }
+
+    fn shortcut_op_button(
+        &self,
+        index: usize,
+        operator: i8,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let p = palette(cx.theme());
+        let selected = self
+            .shortcut_params
+            .get(index)
+            .map(|param| param.operator == operator)
+            .unwrap_or(false);
+        div()
+            .id(format!("shortcut-op-{index}-{operator}"))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .bg(if selected { p.selection } else { p.muted_bg })
+            .text_color(if selected { p.text } else { p.muted_fg })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(param) = this.shortcut_params.get_mut(index) {
+                    param.operator = operator;
+                }
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    fn render_shortcuts(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        let query = self.shortcut_search.read(cx).value().to_lowercase();
+        let filtered: Vec<&ShortcutDef> = self
+            .shortcut_defs
+            .iter()
+            .filter(|definition| {
+                query.is_empty()
+                    || definition.name.to_lowercase().contains(&query)
+                    || definition.description.to_lowercase().contains(&query)
+                    || definition
+                        .parameters
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .any(|parameter| parameter.to_lowercase().contains(&query))
+            })
+            .collect();
+        let selected_def = self.current_shortcut().cloned();
+        let url = self.shortcut_url(cx);
+        let script = self.shortcut_script(cx);
+        let (host, port) = self.shortcut_endpoint();
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::BOLD)
+                            .child(self.nav_label(PAGE_SHORTCUT)),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_full()
+                            .bg(p.muted_bg)
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(format!("{} functions", self.shortcut_defs.len())),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(format!("{host}:{port}")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_start()
+                    .child(
+                        div()
+                            .w(px(300.))
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(Input::new(&self.shortcut_search))
+                            .child(
+                                div()
+                                    .id("shortcut-list")
+                                    .h(px(500.))
+                                    .overflow_y_scroll()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .children(filtered.iter().enumerate().map(|(index, definition)| {
+                                        let name = definition.name.clone();
+                                        let selected = self.selected_shortcut.as_deref()
+                                            == Some(definition.name.as_str());
+                                        div()
+                                            .id(format!("shortcut-{index}"))
+                                            .px_3()
+                                            .py_2()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(if selected { p.accent } else { p.border })
+                                            .bg(if selected { p.selection } else { p.muted_bg })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.select_shortcut(name.clone(), window, cx);
+                                                cx.notify();
+                                            }))
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                    .child(definition.name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(p.muted_fg)
+                                                    .child(definition.description.clone()),
+                                            )
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .when_some(selected_def, |this, definition| {
+                                this.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_3()
+                                        .p_4()
+                                        .rounded_lg()
+                                        .bg(p.surface)
+                                        .border_1()
+                                        .border_color(p.border)
+                                        .child(
+                                            div()
+                                                .text_lg()
+                                                .font_weight(gpui_kit::FontWeight::BOLD)
+                                                .child(definition.name.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .text_color(p.muted_fg)
+                                                .child(definition.description.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(p.muted_fg)
+                                                .child(format!(
+                                                    "Parameters: {}",
+                                                    definition.parameters.as_deref().unwrap_or(&[]).join(", ")
+                                                )),
+                                        )
+                                        .children(self.shortcut_params.iter().enumerate().map(
+                                            |(index, param)| {
+                                                let key = param.key.clone();
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        div()
+                                                            .w(px(110.))
+                                                            .text_sm()
+                                                            .child(key),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .child(Input::new(&param.value)),
+                                                    )
+                                                    .child(self.shortcut_op_button(index, 0, "=", cx))
+                                                    .child(self.shortcut_op_button(index, 1, "+=", cx))
+                                                    .child(self.shortcut_op_button(index, -1, "-=", cx))
+                                            },
+                                        ))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .p_3()
+                                                .rounded_md()
+                                                .bg(p.background)
+                                                .border_1()
+                                                .border_color(p.border)
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_2()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(p.muted_fg)
+                                                                .child("URL"),
+                                                        )
+                                                        .child(div().flex_1())
+                                                        .child(
+                                                            div()
+                                                                .id("copy-shortcut-url")
+                                                                .px_2()
+                                                                .py_1()
+                                                                .rounded_md()
+                                                                .bg(p.accent)
+                                                                .text_color(p.accent_fg)
+                                                                .cursor_pointer()
+                                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                                    this.copy_shortcut("url", cx);
+                                                                    cx.notify();
+                                                                }))
+                                                                .child("Copy"),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_family("Consolas")
+                                                        .text_color(p.text)
+                                                        .child(url.clone()),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .p_3()
+                                                .rounded_md()
+                                                .bg(p.background)
+                                                .border_1()
+                                                .border_color(p.border)
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_2()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(p.muted_fg)
+                                                                .child("Script"),
+                                                        )
+                                                        .child(div().flex_1())
+                                                        .child(
+                                                            div()
+                                                                .id("copy-shortcut-script")
+                                                                .px_2()
+                                                                .py_1()
+                                                                .rounded_md()
+                                                                .bg(p.muted_bg)
+                                                                .text_color(p.text)
+                                                                .cursor_pointer()
+                                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                                    this.copy_shortcut("script", cx);
+                                                                    cx.notify();
+                                                                }))
+                                                                .child("Copy"),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_family("Consolas")
+                                                        .text_color(p.text)
+                                                        .child(script.clone()),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .id("open-shortcut-tally")
+                                                        .px_3()
+                                                        .py_1()
+                                                        .rounded_md()
+                                                        .bg(p.muted_bg)
+                                                        .text_color(p.text)
+                                                        .cursor_pointer()
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.open_tally(cx);
+                                                            cx.notify();
+                                                        }))
+                                                        .child("Open Tally"),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(p.muted_fg)
+                                                        .child("+= / -= は相対値（数値パラメータ）です。"),
+                                                ),
+                                        ),
+                                )
+                            })
+                            .when(self.selected_shortcut.is_none(), |this| {
+                                this.child(
+                                    div()
+                                        .p_4()
+                                        .rounded_lg()
+                                        .bg(p.surface)
+                                        .border_1()
+                                        .border_color(p.border)
+                                        .text_color(p.muted_fg)
+                                        .child("関数を検索して選択してください。"),
+                                )
+                            }),
+                    ),
+            )
     }
 
     fn select_nav(&mut self, index: usize) {
@@ -3659,6 +4163,9 @@ impl Render for Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_3()
+                                    .when(self.nav == PAGE_SHORTCUT, |this| {
+                                        this.child(self.render_shortcuts(cx))
+                                    })
                                     .when(self.nav == PAGE_CONNECTIONS, |this| {
                                         this.child(self.render_connections(cx))
                                     })
@@ -3687,7 +4194,8 @@ impl Render for Shell {
                                         this.child(self.render_about(cx))
                                     })
                                     .when(
-                                        self.nav != PAGE_CONNECTIONS
+                                        self.nav != PAGE_SHORTCUT
+                                            && self.nav != PAGE_CONNECTIONS
                                             && self.nav != PAGE_INPUTS
                                             && self.nav != PAGE_LISTS
                                             && self.nav != PAGE_SEEKER
