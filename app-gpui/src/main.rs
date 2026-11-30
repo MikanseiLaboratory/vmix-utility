@@ -8,7 +8,7 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext as _, Bounds, Context, FocusHandle, Entity, InteractiveElement as _, IntoElement,
+    AppContext as _, Bounds, Context, Focusable, FocusHandle, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
     Window, WindowBounds, WindowOptions, AnyWindowHandle, div, linear_color_stop, linear_gradient, px, size,
 };
@@ -617,6 +617,7 @@ struct Shell {
     shortcut_params: Vec<ShortcutParam>,
     shortcut_input_search: Entity<InputState>,
     shortcut_target_key: Option<String>,
+    recent_shortcut_inputs: Vec<String>,
     shortcut_batch: bool,
     update_checking: bool,
     update_downloading: bool,
@@ -875,6 +876,7 @@ impl Shell {
             shortcut_params: Vec::new(),
             shortcut_input_search,
             shortcut_target_key: None,
+            recent_shortcut_inputs: Vec::new(),
             shortcut_batch: false,
             update_checking: false,
             update_downloading: false,
@@ -1969,6 +1971,22 @@ impl Shell {
         (host, port)
     }
 
+    fn open_shortcut_input_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_shortcut_input_picker = true;
+        let handle = self.shortcut_input_search.read(cx).focus_handle(cx);
+        handle.focus(window, cx);
+        cx.notify();
+    }
+
+    fn choose_shortcut_input(&mut self, key: String, cx: &mut Context<Self>) {
+        self.shortcut_target_key = Some(key.clone());
+        self.recent_shortcut_inputs.retain(|recent| recent != &key);
+        self.recent_shortcut_inputs.insert(0, key);
+        self.recent_shortcut_inputs.truncate(4);
+        self.show_shortcut_input_picker = false;
+        cx.notify();
+    }
+
     fn shortcut_needs_input(&self) -> bool {
         self.current_shortcut()
             .and_then(|definition| definition.parameters.as_deref())
@@ -2178,6 +2196,11 @@ impl Shell {
             })
             .collect();
         let selected_def = self.current_shortcut().cloned();
+        let recent_inputs: Vec<&VmixInput> = self
+            .recent_shortcut_inputs
+            .iter()
+            .filter_map(|key| self.inputs.iter().find(|input| &input.key == key))
+            .collect();
         let url = self.shortcut_url(cx);
         let script = self.shortcut_script(cx);
         let (host, port) = self.shortcut_endpoint();
@@ -2351,6 +2374,19 @@ impl Shell {
                                                                     .child(self.tr(
                                                                         "The selected Input key is inserted into the URL.",
                                                                     )),
+                                                            )
+                                                            .child(
+                                                                Button::new("pick-shortcut-input")
+                                                                    .ghost()
+                                                                    .icon(IconName::List)
+                                                                    .label(if self.shortcut_target_key.is_some() {
+                                                                        self.tr("Change")
+                                                                    } else {
+                                                                        self.tr("Select Input")
+                                                                    })
+                                                                    .on_click(cx.listener(|this, _, window, cx| {
+                                                                        this.open_shortcut_input_picker(window, cx);
+                                                                    })),
                                                             ),
                                                     )
                                                     .when_some(self.shortcut_target(), |this, input| {
@@ -2363,6 +2399,12 @@ impl Shell {
                                                                 .py_2()
                                                                 .rounded_md()
                                                                 .bg(p.selection)
+                                                                .id("shortcut-target-summary")
+                                                                .cursor_pointer()
+                                                                .hover(move |style| style.bg(p.muted_bg))
+                                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                                    this.open_shortcut_input_picker(window, cx);
+                                                                }))
                                                                 .child(
                                                                     div()
                                                                         .text_xs()
@@ -2392,29 +2434,61 @@ impl Shell {
                                                                                 .child(input.key.clone()),
                                                                         ),
                                                                 )
+                                                                .child(
+                                                                    Icon::new(IconName::ChevronDown)
+                                                                        .size(px(14.))
+                                                                        .text_color(p.muted_fg),
+                                                                )
                                                         )
                                                     })
-                                                    .child(
-                                                        div()
-                                                            .flex()
-                                                            .items_center()
-                                                            .gap_2()
-                                                            .child(div().flex_1())
-                                                            .child(
-                                                                Button::new("pick-shortcut-input")
-                                                                    .outline()
-                                                                    .icon(IconName::List)
-                                                                    .label(if self.shortcut_target_key.is_some() {
-                                                                        self.tr("Change")
-                                                                    } else {
-                                                                        self.tr("Select Input")
-                                                                    })
-                                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                                        this.show_shortcut_input_picker = true;
-                                                                        cx.notify();
-                                                                    })),
-                                                            ),
-                                                    ),
+                                                    .when(!recent_inputs.is_empty(), |this| {
+                                                        this.child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .flex_wrap()
+                                                                .child(
+                                                                    div()
+                                                                        .text_xs()
+                                                                        .text_color(p.muted_fg)
+                                                                        .child(self.tr("Recent")),
+                                                                )
+                                                                .children(recent_inputs.iter().map(|input| {
+                                                                    let key = input.key.clone();
+                                                                    div()
+                                                                        .id(("recent-shortcut-input", input.number as usize))
+                                                                        .px_2()
+                                                                        .py_1()
+                                                                        .rounded_md()
+                                                                        .bg(if self.shortcut_target_key.as_deref()
+                                                                            == Some(input.key.as_str())
+                                                                        {
+                                                                            p.selection
+                                                                        } else {
+                                                                            p.muted_bg
+                                                                        })
+                                                                        .text_xs()
+                                                                        .cursor_pointer()
+                                                                        .hover(move |style| style.bg(p.selection))
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.choose_shortcut_input(key.clone(), cx);
+                                                                        }))
+                                                                        .child(
+                                                                            div()
+                                                                                .max_w(px(180.))
+                                                                                .overflow_hidden()
+                                                                                .whitespace_nowrap()
+                                                                                .truncate()
+                                                                                .child(format!(
+                                                                                    "#{} {}",
+                                                                                    input.number, input.title
+                                                                                )),
+                                                                        )
+                                                                })),
+                                                        )
+                                                    })
+
                                             )
                                         })                                        .child(
                                             div()
@@ -3533,9 +3607,7 @@ impl Shell {
                                     .cursor_pointer()
                                     .hover(move |style| style.bg(p.selection))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.shortcut_target_key = Some(key.clone());
-                                        this.show_shortcut_input_picker = false;
-                                        cx.notify();
+                                        this.choose_shortcut_input(key.clone(), cx);
                                     }))
                                     .child(
                                         div()

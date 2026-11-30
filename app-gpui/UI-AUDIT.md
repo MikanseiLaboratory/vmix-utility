@@ -90,3 +90,18 @@ scroll. It was moved to a dedicated modal picker:
 
 Screenshots: `tmp-test/final-shortcut.png`,
 `tmp-test/modal-picker-before.png`, `tmp-test/modal-picker-after.png`.
+## Input picker usability follow-up
+
+The first modal version still required an extra click on Change. The target
+Input summary is now clickable as a whole (with a chevron), and the Change
+button moved into the section header. Opening the picker auto-focuses the
+search field, so the user can immediately type a title, number, type or key.
+
+The last four chosen inputs are kept as quick chips under the selected summary,
+so repeated switching does not require opening the picker.
+
+The function list was narrowed to 250×300 so the query, URL, script and actions
+remain visible without scrolling.
+
+Screenshots: `tmp-test/picker-final-layout.png`,
+`tmp-test/picker-focused-search.png`, `tmp-test/picker-recent.png`.
