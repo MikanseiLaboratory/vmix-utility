@@ -236,3 +236,8 @@ duplicate page error banners.
 
 - The toast is rendered before the add-connection and donation modals, so a modal
   backdrop can no longer be covered by a stale toast.
+
+## Audit batch 12 (Escape closes modals)
+
+- The shell root handles Escape and closes add-connection, donation, scan and
+  shortcut-picker modals.

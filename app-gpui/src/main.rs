@@ -611,6 +611,7 @@ struct Shell {
     vmix_runtime: Option<VmixRuntimeState>,
     runtime_poll_pending: bool,
     seeker_focus: FocusHandle,
+    shell_focus: FocusHandle,
     data_poll_pending: bool,
     selected_video_key: Option<String>,
     seek_frame: Entity<InputState>,
@@ -890,6 +891,7 @@ impl Shell {
             vmix_runtime: None,
             runtime_poll_pending: false,
             seeker_focus: cx.focus_handle().tab_stop(true),
+            shell_focus: cx.focus_handle().tab_stop(true),
             data_poll_pending: false,
             selected_video_key: None,
             seek_frame,
@@ -7362,11 +7364,27 @@ impl Render for Shell {
         } else {
             self.tr("HTTP off")
         };
+        let shell_keys = cx.entity().downgrade();
         let production_items = [0usize, 3, 4, 5, 6];
         let tool_items = [1usize, 2];
         let system_items = [7usize, 8, 9];
 
         div()
+            .id("shell-root")
+            .track_focus(&self.shell_focus)
+            .focusable()
+            .on_key_down(move |event, _window, cx| {
+                if event.keystroke.key == "escape" {
+                    let keys = shell_keys.clone();
+                    let _ = keys.update(cx, |this, cx| {
+                        this.show_add_connection = false;
+                        this.show_donation = false;
+                        this.show_shortcut_input_picker = false;
+                        this.show_scan = false;
+                        cx.notify();
+                    });
+                }
+            })
             .relative()
             .flex()
             .flex_col()
