@@ -614,6 +614,7 @@ struct Shell {
     connecting: Option<String>,
     confirm_remove_host: Option<String>,
     error: Option<String>,
+    show_error_detail: bool,
     add_host: Entity<InputState>,
     add_port: Entity<InputState>,
     add_label: Entity<InputState>,
@@ -794,6 +795,14 @@ impl Shell {
                 let _ = this.update(cx, |this, cx| match event {
                     AppEvent::ShowWindow => focus_existing_window(),
                     AppEvent::QuitApp => cx.quit(),
+                    AppEvent::Tick => {
+                        let had_toast = this.toast.is_some();
+                        let logs_visible = this.nav == PAGE_LOGS;
+                        this.handle_event(AppEvent::Tick);
+                        if had_toast || this.toast.is_some() || logs_visible {
+                            cx.notify();
+                        }
+                    }
                     event => {
                         this.handle_event(event);
                         cx.notify();
@@ -901,6 +910,7 @@ impl Shell {
             connecting: None,
             confirm_remove_host: None,
             error: None,
+            show_error_detail: false,
             add_host,
             add_port,
             add_label,
@@ -2156,6 +2166,38 @@ impl Shell {
         self.i18n.tr_args(key, args)
     }
 
+    fn friendly_error(&self, raw: &str) -> String {
+        let lower = raw.to_lowercase();
+        let translated = self.tr(raw);
+        if translated != raw || raw.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)) {
+            return translated;
+        }
+        if lower.contains("10061")
+            || lower.contains("actively refused")
+            || lower.contains("connection refused")
+            || lower.contains("tcp connect")
+            || lower.contains("connection could be made")
+        {
+            return self.tr(
+                "vMix refused the connection. Check that vMix is running and the IP/port are correct.",
+            );
+        }
+        if lower.contains("timed out") || lower.contains("timeout") || lower.contains("deadline") {
+            return self.tr("vMix did not respond. Check the network and vMix.");
+        }
+        if lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") {
+            return self
+                .tr("vMix returned an authorization error. Check the Web Controller settings.");
+        }
+        if lower.contains("404") || lower.contains("not found") {
+            return self.tr("Requested item was not found.");
+        }
+        if lower.contains("500") || lower.contains("502") || lower.contains("503") {
+            return self.tr("vMix returned a server error.");
+        }
+        self.tr("The operation failed. Open Details for the technical message.")
+    }
+
     fn page_header(
         &self,
         title: String,
@@ -2611,8 +2653,11 @@ impl Shell {
                                             .text_xs()
                                             .text_color(p.muted_fg)
                                             .child(self.tr_args(
-                                                "{count} shortcuts",
-                                                &[("count", filtered.len().to_string())],
+                                                "{shown} / {total} shortcuts",
+                                                &[
+                                                    ("shown", filtered.len().min(150).to_string()),
+                                                    ("total", filtered.len().to_string()),
+                                                ],
                                             )),
                                     ),
                             )
@@ -2668,7 +2713,7 @@ impl Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .children(filtered.iter().enumerate().map(|(index, definition)| {
+                                    .children(filtered.iter().take(150).enumerate().map(|(index, definition)| {
                                         let name = definition.name.clone();
                                         let selected = self.selected_shortcut.as_deref()
                                             == Some(definition.name.as_str());
@@ -3485,6 +3530,7 @@ impl Shell {
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
         self.confirm_remove_host = None;
+        self.show_error_detail = false;
         if index == PAGE_INPUTS {
             self.load_inputs();
         }
@@ -7150,7 +7196,7 @@ impl Shell {
             self.logs_scroll.scroll_to_bottom();
         }
         let query = self.log_search.read(cx).value().trim().to_lowercase();
-        let lines: Vec<LogLine> = snapshot(None, Some(500))
+        let mut lines: Vec<LogLine> = snapshot(None, Some(500))
             .into_iter()
             .filter(|line| {
                 let rank = |value: &str| match value.to_ascii_lowercase().as_str() {
@@ -7175,6 +7221,9 @@ impl Shell {
                 level_ok && source_ok && query_ok
             })
             .collect();
+        if lines.len() > 200 {
+            lines = lines.split_off(lines.len() - 200);
+        }
         let copy_text = lines
             .iter()
             .map(|line| {
@@ -7847,9 +7896,39 @@ impl Render for Shell {
                                         .child(
                                             div()
                                                 .flex_1()
-                                                .text_sm()
-                                                .text_color(p.danger)
-                                                .child(error),
+                                                .min_w(px(0.))
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .text_sm()
+                                                        .text_color(p.danger)
+                                                        .child(self.friendly_error(&error)),
+                                                )
+                                                .when(self.show_error_detail, |this| {
+                                                    this.child(
+                                                        div()
+                                                            .text_xs()
+                                                            .font_family("Consolas")
+                                                            .opacity(0.8)
+                                                            .child(error.clone()),
+                                                    )
+                                                }),
+                                        )
+                                        .child(
+                                            Button::new("toggle-error-details")
+                                                .ghost()
+                                                .label(if self.show_error_detail {
+                                                    self.tr("Hide details")
+                                                } else {
+                                                    self.tr("Details")
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.show_error_detail =
+                                                        !this.show_error_detail;
+                                                    cx.notify();
+                                                })),
                                         )
                                         .child(
                                             div()
@@ -7859,6 +7938,7 @@ impl Render for Shell {
                                                 .text_color(p.danger)
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.error = None;
+                                                    this.show_error_detail = false;
                                                     cx.notify();
                                                 }))
                                                 .child("×"),

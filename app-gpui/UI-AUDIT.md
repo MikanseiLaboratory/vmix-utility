@@ -289,3 +289,11 @@ A fresh source audit found several earlier batch claims were not actually in
 - Multiview page shows a warning and disables Open in browser when the
   Multiviewer setting or HTTP server is off.
 - vMix IP format is validated; Mark toast and missing settings keys localized.
+
+## Audit batch 19 (friendly errors, responsiveness)
+
+- Error banner shows a localized user-facing message by default; raw technical
+  text is behind a Details toggle. Connection/timeout/404/auth/5xx mapped.
+- Tick no longer notifies outside Logs/toast, removing 2 full re-renders/sec.
+- Shortcut function list renders at most 150 rows (count shows shown/total);
+  Logs renders the latest 200 lines instead of 500.

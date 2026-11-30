@@ -321,5 +321,14 @@
   "Invalid IP address: {value}": "IP アドレスが不正です: {value}",
   "Mark {label}: frame {frame} ({ms} ms)": "Mark {label}: フレーム {frame}（{ms} ms）",
   "Multiviewer is disabled in Settings.": "Multiviewer は設定で無効になっています。",
-  "Enable it under Settings > Server.": "設定 > サーバー で有効にしてください。"
+  "Enable it under Settings > Server.": "設定 > サーバー で有効にしてください。",
+  "Details": "詳細",
+  "Hide details": "詳細を隠す",
+  "vMix refused the connection. Check that vMix is running and the IP/port are correct.": "vMix に接続できません。vMix の起動と IP／ポートを確認してください。",
+  "vMix did not respond. Check the network and vMix.": "vMix が応答しません。ネットワークと vMix を確認してください。",
+  "vMix returned an authorization error. Check the Web Controller settings.": "vMix が認証エラーを返しました。Web Controller の設定を確認してください。",
+  "vMix returned a server error.": "vMix がサーバーエラーを返しました。",
+  "The operation failed. Open Details for the technical message.": "操作に失敗しました。詳細を開くと技術的な内容を確認できます。",
+  "Requested item was not found.": "要求された項目が見つかりません。",
+  "{shown} / {total} shortcuts": "{shown} / {total} ショートカット"
 }
