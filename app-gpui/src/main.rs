@@ -7686,9 +7686,17 @@ impl Render for Shell {
             })
             .unwrap_or_else(|| self.tr("No connection"));
         let connection_count = self.statuses.len();
+        let online_count = self
+            .statuses
+            .iter()
+            .filter(|status| status.status == "Connected")
+            .count();
         let connections_label = self.tr_args(
-            "{count} connections",
-            &[("count", connection_count.to_string())],
+            "{online} / {total} connected",
+            &[
+                ("online", online_count.to_string()),
+                ("total", connection_count.to_string()),
+            ],
         );
         let server = self.http_status.clone().unwrap_or_default();
         let server_label = if server.running {

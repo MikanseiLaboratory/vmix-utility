@@ -332,5 +332,6 @@
   "Requested item was not found.": "要求された項目が見つかりません。",
   "{shown} / {total} shortcuts": "{shown} / {total} ショートカット",
   "See Details for the technical message.": "詳細を確認してください。",
-  "Could not open the window.": "ウィンドウを開けませんでした。"
+  "Could not open the window.": "ウィンドウを開けませんでした。",
+  "{online} / {total} connected": "{online} / {total} 接続中"
 }
