@@ -7709,12 +7709,6 @@ impl Render for Shell {
                         this.child(div().flex_1().text_right().child(self.nav_label(self.nav)))
                     }),
             )
-            .when(self.show_add_connection, |this| {
-                this.child(self.render_add_connection_modal(cx))
-            })
-            .when(self.show_donation, |this| {
-                this.child(self.render_donation_modal(cx))
-            })
             .when_some(self.toast.clone(), |this, toast| {
                 this.child(
                     div()
@@ -7738,6 +7732,13 @@ impl Render for Shell {
                         .child(div().text_sm().text_color(p.text).child(toast)),
                 )
             })
+            .when(self.show_add_connection, |this| {
+                this.child(self.render_add_connection_modal(cx))
+            })
+            .when(self.show_donation, |this| {
+                this.child(self.render_donation_modal(cx))
+            })
+
     }
 }
 #[cfg(target_os = "windows")]

@@ -231,3 +231,8 @@ duplicate page error banners.
   longer duplicate the level すべて. Follow uses a primary button when enabled.
 - Shortcut builder is 520 px tall with a centered empty state, matching the two
   left panes; content scrolls inside the builder.
+
+## Audit batch 11 (toast layering)
+
+- The toast is rendered before the add-connection and donation modals, so a modal
+  backdrop can no longer be covered by a stale toast.
