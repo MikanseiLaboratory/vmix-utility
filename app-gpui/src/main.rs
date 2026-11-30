@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::base::Selectable;
+use gpui_kit::base::{Disableable, Selectable};
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
@@ -136,7 +136,7 @@ struct ListWindow {
 }
 
 impl ListWindow {
-    fn select_item(&mut self, index: usize) {
+    fn select_item(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(item) = self.list.items.get(index).cloned() else {
             return;
         };
@@ -144,18 +144,31 @@ impl ListWindow {
             self.message = Some(format!("{} is disabled", item.title));
             return;
         }
-        self.selected = Some(index);
-        self.message = Some(format!("Selected {}", item.title));
         let core = Arc::clone(&self.core);
         let host = self.host.clone();
         let port = self.port;
         let list_number = self.list.number;
-        self.runtime.spawn(async move {
-            let _ = core
+        let title = item.title.clone();
+        cx.spawn(async move |this, cx| {
+            let result = core
                 .connections
                 .select_video_list_item(&host, Some(port), list_number, index as i32)
                 .await;
-        });
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(()) => {
+                        this.selected = Some(index);
+                        this.message = Some(
+                            this.i18n
+                                .tr_args("Selected {title}", &[("title", title.clone())]),
+                        );
+                    }
+                    Err(error) => this.message = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 
@@ -316,7 +329,7 @@ impl Render for ListWindow {
                                     .text_color(if enabled { p.accent_fg } else { p.muted_fg })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.select_item(index);
+                                        this.select_item(index, cx);
                                         cx.notify();
                                     }))
                                     .child(self.i18n.tr("Select")),
@@ -351,7 +364,7 @@ struct ListsWindow {
 }
 
 impl ListsWindow {
-    fn select_item(&mut self, list_number: i32, index: usize) {
+    fn select_item(&mut self, list_number: i32, index: usize, cx: &mut Context<Self>) {
         let Some((enabled, title)) = self
             .lists
             .iter()
@@ -368,29 +381,38 @@ impl ListsWindow {
             );
             return;
         }
-        if let Some(list) = self
-            .lists
-            .iter_mut()
-            .find(|list| list.number == list_number)
-        {
-            list.selected_index = Some(index as i32);
-            for (other_index, item) in list.items.iter_mut().enumerate() {
-                item.selected = other_index == index;
-            }
-        }
-        self.message = Some(
-            self.i18n
-                .tr_args("Selected {title}", &[("title", title.clone())]),
-        );
         let core = Arc::clone(&self.core);
         let host = self.host.clone();
         let port = self.port;
-        self.runtime.spawn(async move {
-            let _ = core
+        cx.spawn(async move |this, cx| {
+            let result = core
                 .connections
                 .select_video_list_item(&host, Some(port), list_number, index as i32)
                 .await;
-        });
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(()) => {
+                        if let Some(list) = this
+                            .lists
+                            .iter_mut()
+                            .find(|list| list.number == list_number)
+                        {
+                            list.selected_index = Some(index as i32);
+                            for (other_index, item) in list.items.iter_mut().enumerate() {
+                                item.selected = other_index == index;
+                            }
+                        }
+                        this.message = Some(
+                            this.i18n
+                                .tr_args("Selected {title}", &[("title", title.clone())]),
+                        );
+                    }
+                    Err(error) => this.message = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 
@@ -553,7 +575,7 @@ impl Render for ListsWindow {
                                         })
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.select_item(list_number, item_index);
+                                            this.select_item(list_number, item_index, cx);
                                             cx.notify();
                                         }))
                                         .child(format!("{}. {}", item_index + 1, item.title))
@@ -1968,6 +1990,9 @@ impl Shell {
     }
 
     fn generate_blanks(&mut self, cx: &mut Context<Self>) {
+        if self.blank_generating {
+            return;
+        }
         let count = self
             .blank_count
             .read(cx)
@@ -1989,6 +2014,9 @@ impl Shell {
     }
 
     fn confirm_blanks(&mut self, cx: &mut Context<Self>) {
+        if self.blank_generating {
+            return;
+        }
         let Some(host) = self.selected_host.clone() else {
             self.error = Some(self.tr("Select a connection."));
             return;
@@ -5559,7 +5587,12 @@ impl Shell {
                                     Button::new("blank-generate")
                                         .primary()
                                         .icon(IconName::FilePlus)
-                                        .label(self.tr("Generate"))
+                                        .disabled(self.blank_generating || max == 0)
+                                        .label(if self.blank_generating {
+                                            self.tr("Generating…")
+                                        } else {
+                                            self.tr("Generate")
+                                        })
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.generate_blanks(cx);
                                             cx.notify();
@@ -5606,6 +5639,7 @@ impl Shell {
                                             .child(
                                                 Button::new("blank-confirm")
                                                     .primary()
+                                                    .disabled(self.blank_generating)
                                                     .label(self.tr("Create blanks"))
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.confirm_blanks(cx);

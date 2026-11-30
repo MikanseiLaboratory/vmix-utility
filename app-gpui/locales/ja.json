@@ -294,5 +294,6 @@
   "Scanning…": "スキャン中…",
   "All sources": "すべてのソース",
   "App": "アプリ",
-  "←/→: 1 frame · Shift+←/→: 5s · Space: Play/Pause · I/O: Mark In/Out · R: Reset": "←/→: 1フレーム · Shift+←/→: 5秒 · Space: 再生/停止 · I/O: Mark In/Out · R: リセット"
+  "←/→: 1 frame · Shift+←/→: 5s · Space: Play/Pause · I/O: Mark In/Out · R: Reset": "←/→: 1フレーム · Shift+←/→: 5秒 · Space: 再生/停止 · I/O: Mark In/Out · R: リセット",
+  "Generating…": "生成中…"
 }

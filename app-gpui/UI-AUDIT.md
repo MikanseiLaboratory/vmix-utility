@@ -251,3 +251,10 @@ duplicate page error banners.
 
 - Removed the duplicate summary License card; About now has one License
   section with the full text and GitHub link.
+
+## Audit batch 15 (Blank guard, truthful list selection)
+
+- Blank Generate is disabled while generating or at capacity and the confirm step
+  cannot be triggered twice; the button shows Generating….
+- ListWindow/ListsWindow update their selected row and success message only after
+  SelectIndex returns Ok; failures show the error instead of a false success.
