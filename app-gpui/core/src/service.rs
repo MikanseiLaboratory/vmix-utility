@@ -41,6 +41,7 @@ impl Core {
         enabled: bool,
         port: u16,
         bind: &str,
+        multiviewer_enabled: bool,
     ) -> Result<crate::types::HttpServerStatus, String> {
         crate::web_server::apply_settings(
             &self.server,
@@ -50,6 +51,7 @@ impl Core {
             enabled,
             port,
             bind,
+            multiviewer_enabled,
         )
         .await?;
         Ok(self.http_server_status())

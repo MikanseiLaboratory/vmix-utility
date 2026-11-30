@@ -40,6 +40,7 @@ pub struct WebServerRuntime {
     running: bool,
     port: u16,
     bind: String,
+    multiviewer_enabled: bool,
     urls: Vec<String>,
     last_error: Option<String>,
     shutdown: Option<watch::Sender<bool>>,
@@ -202,6 +203,7 @@ pub async fn start(
     cache: Arc<crate::vmix_cache::VmixStateCache>,
     port: u16,
     bind: &str,
+    multiviewer_enabled: bool,
 ) -> Result<(), String> {
     let bind = normalize_bind(bind)?;
 
@@ -221,6 +223,7 @@ pub async fn start(
         runtime.signal_shutdown();
         runtime.port = port;
         runtime.bind = bind.clone();
+        runtime.multiviewer_enabled = multiviewer_enabled;
         runtime.last_error = None;
     }
 
@@ -277,12 +280,13 @@ pub async fn start(
         cache: Arc::clone(&cache),
     };
 
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/", get(index_page))
-        .route("/multiview", get(multiview_page))
-        .route("/ws", get(ws_handler))
-        .fallback(not_found)
-        .with_state(context.clone());
+        .route("/ws", get(ws_handler));
+    if multiviewer_enabled {
+        app = app.route("/multiview", get(multiview_page));
+    }
+    let app = app.fallback(not_found).with_state(context.clone());
 
     let mut serve_shutdown = shutdown_rx.clone();
     tokio::spawn(async move {
@@ -304,6 +308,7 @@ pub async fn start(
         runtime.running = true;
         runtime.port = port;
         runtime.bind = bind.clone();
+        runtime.multiviewer_enabled = multiviewer_enabled;
         runtime.urls = urls.clone();
         runtime.last_error = None;
         runtime.shutdown = Some(shutdown_tx);
@@ -339,11 +344,17 @@ pub async fn apply_settings(
     enabled: bool,
     port: u16,
     bind: &str,
+    multiviewer_enabled: bool,
 ) -> Result<(), String> {
     let bind = normalize_bind(bind)?;
-    let (running, current_port, current_bind) = {
+    let (running, current_port, current_bind, current_multiviewer) = {
         let runtime = slot.lock().map_err(|e| e.to_string())?;
-        (runtime.running, runtime.port, runtime.bind.clone())
+        (
+            runtime.running,
+            runtime.port,
+            runtime.bind.clone(),
+            runtime.multiviewer_enabled,
+        )
     };
 
     if !enabled {
@@ -351,11 +362,24 @@ pub async fn apply_settings(
         return Ok(());
     }
 
-    if running && current_port == port && current_bind == bind {
+    if running
+        && current_port == port
+        && current_bind == bind
+        && current_multiviewer == multiviewer_enabled
+    {
         return Ok(());
     }
 
-    start(slot, connections, auto_refresh, cache, port, &bind).await
+    start(
+        slot,
+        connections,
+        auto_refresh,
+        cache,
+        port,
+        &bind,
+        multiviewer_enabled,
+    )
+    .await
 }
 
 // ---------------------------------------------------------------------------

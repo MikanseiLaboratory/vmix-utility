@@ -843,6 +843,7 @@ impl Shell {
                     settings.http_server_enabled,
                     settings.http_server_port,
                     &settings.http_server_bind,
+                    settings.multiviewer_enabled,
                 )
                 .await;
             let _ = server_tx.send(AppEvent::ServerStatus(result));
@@ -1154,9 +1155,13 @@ impl Shell {
                         } else {
                             self.last_mark_out = Some(mark.actual_ms);
                         }
-                        self.toast = Some(format!(
-                            "Mark {label}: frame {} ({} ms)",
-                            mark.actual_frame, mark.actual_ms
+                        self.toast = Some(self.tr_args(
+                            "Mark {label}: frame {frame} ({ms} ms)",
+                            &[
+                                ("label", label.to_string()),
+                                ("frame", mark.actual_frame.to_string()),
+                                ("ms", mark.actual_ms.to_string()),
+                            ],
                         ));
                         self.load_runtime();
                     }
@@ -1452,17 +1457,21 @@ impl Shell {
     }
 
     fn add_connection(&mut self, cx: &mut Context<Self>) {
-        let mut host = self.add_host.read(cx).value().trim().to_string();
+        let host = self.add_host.read(cx).value().trim().to_string();
         if host.is_empty() {
-            host = "127.0.0.1".to_string();
+            self.error = Some(self.tr("Host is required."));
+            return;
         }
-        let port = self
-            .add_port
-            .read(cx)
-            .value()
-            .trim()
-            .parse::<u16>()
-            .unwrap_or(8088);
+        let port_text = self.add_port.read(cx).value().trim().to_string();
+        let Ok(port) = port_text.parse::<u16>() else {
+            self.error = Some(self.tr_args("Invalid port: {value}", &[("value", port_text)]));
+            return;
+        };
+        if port == 0 {
+            self.error =
+                Some(self.tr_args("Invalid port: {value}", &[("value", port.to_string())]));
+            return;
+        }
         let label = self.add_label.read(cx).value().trim().to_string();
         let label = if label.is_empty() { None } else { Some(label) };
         self.add_host(host, port, label);
@@ -1677,7 +1686,7 @@ impl Shell {
             .get(&host)
             .map(|config| {
                 if config.enabled {
-                    config.duration.max(500)
+                    config.duration.max(50)
                 } else {
                     0
                 }
@@ -1931,6 +1940,11 @@ impl Shell {
             self.error = Some(self.tr("IP address is required."));
             return;
         }
+        if ip.parse::<std::net::IpAddr>().is_err() {
+            self.error =
+                Some(self.tr_args("Invalid IP address: {value}", &[("value", ip.clone())]));
+            return;
+        }
         let port_text = self.settings_port.read(cx).value().trim().to_string();
         let Ok(port) = port_text.parse::<u16>() else {
             self.error = Some(self.tr_args("Invalid port: {value}", &[("value", port_text)]));
@@ -2010,7 +2024,12 @@ impl Shell {
         self.settings_apply_pending = true;
         self.runtime.spawn(async move {
             let result = core
-                .apply_server_settings(server_enabled, server_port, &server_bind)
+                .apply_server_settings(
+                    server_enabled,
+                    server_port,
+                    &server_bind,
+                    settings.multiviewer_enabled,
+                )
                 .await;
             let _ = tx.send(AppEvent::ServerStatus(result));
         });
@@ -3466,6 +3485,7 @@ impl Shell {
 
     fn select_nav(&mut self, index: usize) {
         self.nav = index;
+        self.confirm_remove_host = None;
         if index == PAGE_INPUTS {
             self.load_inputs();
         }
@@ -3612,6 +3632,7 @@ impl Shell {
                             .label(self.tr("Use"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.selected_host = Some(use_host.clone());
+                                this.confirm_remove_host = None;
                                 this.inputs.clear();
                                 this.load_inputs();
                                 cx.notify();
@@ -3669,6 +3690,11 @@ impl Shell {
                         Button::new(("remove-connection", index))
                             .danger()
                             .icon(IconName::Trash)
+                            .label(if confirm_remove {
+                                self.tr("Confirm")
+                            } else {
+                                String::new()
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if this.confirm_remove_host.as_deref() == Some(remove_host.as_str())
                                 {
@@ -5410,6 +5436,11 @@ impl Shell {
                                             this.seek_to_frame(cx);
                                             cx.notify();
                                         })),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(100.))
+                                        .child(Input::new(&self.mark_frame)),
                                 )
                                 .child(
                                     Button::new("mark-in-frame")
@@ -7553,6 +7584,7 @@ impl Render for Shell {
                         this.show_shortcut_input_picker = false;
                         this.show_scan = false;
                         this.blank_confirm = false;
+                        this.confirm_remove_host = None;
                         this.error = None;
                         cx.notify();
                     });

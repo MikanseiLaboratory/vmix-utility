@@ -274,3 +274,12 @@ A fresh source audit found several earlier batch claims were not actually in
 - Input empty states distinguish no host / no match / none.
 - Connections preset paths toggle full/basename; Multiview joins live polling.
 - Missing JA keys added (Inputs, Shortcuts, None, VideoList, counts).
+
+## Audit batch 17 (verification-audit D1-D5)
+
+- D1: Mark In/Out-at-frame now has the missing Frame input.
+- D2: 200/400 ms auto-refresh values are no longer clamped to 500.
+- D3: Multiviewer setting gates the /multiview route and restarts when changed.
+- D4: Add-connection validates host/port instead of silently defaulting.
+- D5: Confirm state clears on Use/Escape/nav; trash shows Confirm.
+- vMix IP format and missing JA settings strings fixed.
