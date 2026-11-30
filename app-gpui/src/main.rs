@@ -803,6 +803,38 @@ impl Shell {
                             cx.notify();
                         }
                     }
+                    AppEvent::Statuses(_) => {
+                        let before_statuses = this.statuses.clone();
+                        let before_host = this.selected_host.clone();
+                        this.handle_event(event);
+                        if this.statuses != before_statuses || this.selected_host != before_host {
+                            cx.notify();
+                        }
+                    }
+                    AppEvent::Inputs { .. } => {
+                        let before_inputs = this.inputs.clone();
+                        let before_error = this.error.clone();
+                        let before_target = this.shortcut_target_key.clone();
+                        this.handle_event(event);
+                        if this.inputs != before_inputs
+                            || this.error != before_error
+                            || this.shortcut_target_key != before_target
+                        {
+                            cx.notify();
+                        }
+                    }
+                    AppEvent::VideoLists { .. } => {
+                        let before_lists = this.video_lists.clone();
+                        let before_error = this.error.clone();
+                        let before_loading = this.video_lists_loading;
+                        this.handle_event(event);
+                        if this.video_lists != before_lists
+                            || this.error != before_error
+                            || this.video_lists_loading != before_loading
+                        {
+                            cx.notify();
+                        }
+                    }
                     event => {
                         this.handle_event(event);
                         cx.notify();

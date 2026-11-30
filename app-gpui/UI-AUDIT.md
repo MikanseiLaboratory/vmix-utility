@@ -297,3 +297,8 @@ A fresh source audit found several earlier batch claims were not actually in
 - Tick no longer notifies outside Logs/toast, removing 2 full re-renders/sec.
 - Shortcut function list renders at most 150 rows (count shows shown/total);
   Logs renders the latest 200 lines instead of 500.
+
+## Audit batch 20 (poll render suppression)
+
+- Status, Input and VideoLists events only call cx.notify when the data or
+  selection actually changed; idle polling no longer forces full page renders.

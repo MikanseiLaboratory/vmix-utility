@@ -329,7 +329,7 @@ impl Default for DonationPromptConfig {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VmixConnection {
     pub host: String,
     pub port: u16,
