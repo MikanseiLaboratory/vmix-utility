@@ -288,5 +288,6 @@
   "Preview": "プレビュー",
   "Program": "プログラム",
   "Special targets": "特殊ターゲット",
-  "Apply all ({count})": "すべて適用 ({count})"
+  "Apply all ({count})": "すべて適用 ({count})",
+  "Show full paths": "フルパスを表示"
 }

@@ -11,7 +11,7 @@ use gpui_kit::base::Selectable;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Focusable, FocusHandle, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, AnyWindowHandle, div, rgb, linear_color_stop, linear_gradient, px, size,
+    Window, WindowBounds, WindowOptions, AnyWindowHandle, ScrollHandle, div, rgb, linear_color_stop, linear_gradient, px, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -281,7 +281,7 @@ impl Render for ListWindow {
                                     .flex_1()
                                     .text_sm()
                                     .text_color(if enabled { p.text } else { p.muted_fg })
-                                    .child(item.title.clone()),
+                                    .child(display_list_item(&item.title, false)),
                             )
                             .when(selected, |this| {
                                 this.child(
@@ -641,6 +641,9 @@ struct Shell {
     log_search: Entity<InputState>,
     log_level_filter: String,
     log_source_filter: String,
+    log_follow: bool,
+    show_list_paths: bool,
+    logs_scroll: ScrollHandle,
     marking: bool,
     toast: Option<String>,
     toast_since: Option<std::time::Instant>,
@@ -918,6 +921,9 @@ impl Shell {
             log_search,
             log_level_filter: "all".to_string(),
             log_source_filter: "all".to_string(),
+            log_follow: true,
+            show_list_paths: false,
+            logs_scroll: ScrollHandle::new(),
             marking: false,
             toast: None,
             toast_since: None,
@@ -4493,6 +4499,16 @@ impl Shell {
                     })),
             )
             .child(
+                Button::new("toggle-list-paths")
+                    .outline()
+                    .selected(self.show_list_paths)
+                    .label(self.tr("Show full paths"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.show_list_paths = !this.show_list_paths;
+                        cx.notify();
+                    })),
+            )
+            .child(
                 Button::new("open-list-manager-window")
                     .primary()
                     .icon(IconName::ExternalLink)
@@ -4719,7 +4735,7 @@ impl Shell {
                                             .overflow_hidden()
                                             .whitespace_nowrap()
                                             .truncate()
-                                            .child(item.title.clone()),
+                                            .child(display_list_item(&item.title, self.show_list_paths)),
                                     )
                                     .when(selected, |this| {
                                         this.child(
@@ -6780,6 +6796,9 @@ impl Shell {
     }
     fn render_logs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
+        if self.log_follow {
+            self.logs_scroll.scroll_to_bottom();
+        }
         let query = self.log_search.read(cx).value().trim().to_lowercase();
         let lines: Vec<LogLine> = snapshot(None, Some(500))
             .into_iter()
@@ -6840,6 +6859,16 @@ impl Shell {
                     .label(self.tr("Copy logs"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.copy_text(copy_text.clone(), cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("toggle-log-follow")
+                    .outline()
+                    .selected(self.log_follow)
+                    .label(self.tr("Follow"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.log_follow = !this.log_follow;
                         cx.notify();
                     })),
             )
@@ -6976,6 +7005,7 @@ impl Shell {
                         div()
                             .id("log-scroll")
                             .h(px(470.))
+                            .track_scroll(&self.logs_scroll)
                             .overflow_y_scroll()
                             .flex()
                             .flex_col()
@@ -7051,6 +7081,17 @@ impl Shell {
                     .text_color(p.muted_fg)
                     .child(self.tr("This page is not implemented yet.")),
             )
+    }
+}
+
+fn display_list_item(title: &str, full_path: bool) -> String {
+    if full_path {
+        title.to_string()
+    } else {
+        title.rsplit([
+            char::from(92),
+            char::from(47),
+        ]).next().unwrap_or(title).to_string()
     }
 }
 

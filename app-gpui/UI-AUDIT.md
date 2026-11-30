@@ -212,3 +212,9 @@ duplicate page error banners.
 - Input Manager supports multiple simultaneous row edits; each row keeps its own
   InputState, and Apply all sends every non-empty name.
 - Shortcut batch results show each generated URL and a per-input Send action.
+
+## Audit batch 8 (log follow, list paths)
+
+- Logs follows the tail through a ScrollHandle and a Follow toggle.
+- List Manager can toggle full paths; list windows show basenames by default,
+  matching v2's compact item labels.
