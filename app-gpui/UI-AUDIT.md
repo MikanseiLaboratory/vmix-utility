@@ -321,3 +321,11 @@ A fresh source audit found several earlier batch claims were not actually in
   PreviewInput URL/script for the selected input.
 - Seeker keyboard moves to the shell-level handler and the page focuses on click;
   the hint wraps instead of clipping.
+
+## Audit batch 23 (Shortcut selection latency/query UI)
+
+- Shortcut renders 60 functions initially instead of 150, reducing the rebuild
+  cost of selecting an Input; Show more still reaches all 795.
+- Quick/special target rows are 56 px with compact labels (Prev/Cut/St1/Ov1,
+  PVW/PGM/D1-D4).
+- Query operators are compact; suggestions are a single horizontal scroll row.

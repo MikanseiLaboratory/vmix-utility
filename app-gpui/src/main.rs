@@ -983,7 +983,7 @@ impl Shell {
             last_mark_out: None,
             shortcut_defs: load_shortcut_defs(),
             shortcut_search,
-            shortcut_visible_limit: 150,
+            shortcut_visible_limit: 60,
             selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
@@ -2541,8 +2541,9 @@ impl Shell {
             .unwrap_or(false);
         div()
             .id(format!("shortcut-op-{index}-{operator}"))
-            .px_2()
+            .px_1()
             .py_1()
+            .text_xs()
             .rounded_md()
             .border_1()
             .border_color(if selected { p.accent } else { p.border })
@@ -2686,20 +2687,20 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-quick-picks")
-                                    .h(px(92.))
+                                    .h(px(56.))
                                     .flex()
                                     .flex_wrap()
                                     .gap_1()
                                     .children(
                                         [
-                                            ("PreviewInput", "Preview"),
+                                            ("PreviewInput", "Prev"),
                                             ("Cut", "Cut"),
                                             ("Fade", "Fade"),
                                             ("Merge", "Merge"),
-                                            ("Stinger1", "Stinger1"),
-                                            ("Stinger2", "Stinger2"),
-                                            ("OverlayInput1", "Overlay1"),
-                                            ("OverlayInput2", "Overlay2"),
+                                            ("Stinger1", "St1"),
+                                            ("Stinger2", "St2"),
+                                            ("OverlayInput1", "Ov1"),
+                                            ("OverlayInput2", "Ov2"),
                                         ]
                                         .into_iter()
                                         .map(|(name, label)| {
@@ -2808,18 +2809,18 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-specials")
-                                    .h(px(92.))
+                                    .h(px(56.))
                                     .flex()
                                     .flex_wrap()
                                     .gap_1()
                                     .children(
                                         [
-                                            ("0", self.tr("Preview")),
-                                            ("-1", self.tr("Program")),
-                                            ("Dynamic1", "Dynamic1".to_string()),
-                                            ("Dynamic2", "Dynamic2".to_string()),
-                                            ("Dynamic3", "Dynamic3".to_string()),
-                                            ("Dynamic4", "Dynamic4".to_string()),
+                                            ("0", "PVW".to_string()),
+                                            ("-1", "PGM".to_string()),
+                                            ("Dynamic1", "D1".to_string()),
+                                            ("Dynamic2", "D2".to_string()),
+                                            ("Dynamic3", "D3".to_string()),
+                                            ("Dynamic4", "D4".to_string()),
                                         ]
                                         .into_iter()
                                         .map(|(value, label)| {
@@ -3037,7 +3038,7 @@ impl Shell {
                                                             .gap_2()
                                                             .child(
                                                                 div()
-                                                                    .w(px(110.))
+                                                                    .w(px(90.))
                                                                     .text_sm()
                                                                     .child(key),
                                                             )
@@ -3068,10 +3069,11 @@ impl Shell {
                                                         this.child(
                                                             div()
                                                                 .id(format!("shortcut-suggestions-{index}"))
+                                                                .h(px(26.))
                                                                 .flex()
                                                                 .items_center()
                                                                 .gap_1()
-                                                                .flex_wrap()
+                                                                .overflow_x_scroll()
                                                                 .child(
                                                                     div()
                                                                         .text_xs()
@@ -3212,7 +3214,7 @@ impl Shell {
                                                 .gap_2()
                                                 .child(
                                                     div()
-                                                        .w(px(110.))
+                                                        .w(px(90.))
                                                         .child(Input::new(&self.shortcut_new_key)),
                                                 )
                                                 .child(
