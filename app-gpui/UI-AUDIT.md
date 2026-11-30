@@ -77,3 +77,16 @@ Screenshots: `tmp-test/workflow-final-builder.png`,
 Terminology changed from "関数" to "ショートカット", and the parameter block is
 labelled as the query. The Input name/key are visually primary in the target
 selector; the Input type badge was removed to avoid crowding long names.
+## Input picker and compact function list follow-up
+
+The embedded Input list could not be wheel-scrolled reliably inside the page
+scroll. It was moved to a dedicated modal picker:
+
+- The builder shows the selected Input summary and a Change button.
+- The picker shows all inputs with number, title and full key, plus search.
+- Wheel scrolling was verified in the picker: rows 1–7 moved to 6–12.
+- The function list was reduced from 500×300 to **300×250** so the builder,
+  query, URL and actions fit in one screen.
+
+Screenshots: `tmp-test/final-shortcut.png`,
+`tmp-test/modal-picker-before.png`, `tmp-test/modal-picker-after.png`.

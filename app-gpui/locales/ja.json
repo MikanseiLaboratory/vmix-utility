@@ -323,5 +323,9 @@
   "Search inputs": "Input を検索",
   "No inputs loaded.": "Input が読み込まれていません。",
   "The selected Input key is inserted into the URL.": "URL に key を挿入",
-  "Parameters: {list}": "クエリ: {list}"
+  "Parameters: {list}": "クエリ: {list}",
+  "Select target input": "対象 Input を選択",
+  "Change": "変更",
+  "Select Input": "Input を選択",
+  "Close": "閉じる"
 }
