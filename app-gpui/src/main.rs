@@ -673,6 +673,7 @@ struct Shell {
     log_level_filter: String,
     log_source_filter: String,
     log_follow: bool,
+    log_visible_limit: usize,
     show_list_paths: bool,
     show_preset_paths: bool,
     logs_scroll: ScrollHandle,
@@ -1002,6 +1003,7 @@ impl Shell {
             log_level_filter: "all".to_string(),
             log_source_filter: "all".to_string(),
             log_follow: true,
+            log_visible_limit: 200,
             show_list_paths: false,
             show_preset_paths: false,
             logs_scroll: ScrollHandle::new(),
@@ -7239,8 +7241,9 @@ impl Shell {
                 level_ok && source_ok && query_ok
             })
             .collect();
-        if lines.len() > 200 {
-            lines = lines.split_off(lines.len() - 200);
+        let total_lines = lines.len();
+        if lines.len() > self.log_visible_limit {
+            lines = lines.split_off(lines.len() - self.log_visible_limit);
         }
         let copy_text = lines
             .iter()
@@ -7287,6 +7290,17 @@ impl Shell {
                         cx.notify();
                     })),
             )
+            .when(total_lines > self.log_visible_limit, |this| {
+                this.child(
+                    Button::new("show-more-logs")
+                        .outline()
+                        .label(self.tr("Show more"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.log_visible_limit = (this.log_visible_limit + 200).min(500);
+                            cx.notify();
+                        })),
+                )
+            })
             .child(
                 Button::new("toggle-log-follow")
                     .when(self.log_follow, |button| button.primary())
