@@ -6396,30 +6396,7 @@ impl Shell {
                             )
                     })),
             )
-            .child(
-                div()
-                    .p_4()
-                    .rounded_xl()
-                    .bg(p.glass)
-                    .border_1()
-                    .border_color(p.border)
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(self.tr("License")),
-                    )
-                    .child("PolyForm Shield License 1.0.0")
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(p.muted_fg)
-                            .child(self.tr("See the LICENSE in the repository for details.")),
-                    ),
-            )
+
             .child(
                 div()
                     .flex()

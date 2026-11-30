@@ -246,3 +246,8 @@ duplicate page error banners.
 
 - Seeker shows the v2 keyboard hint.
 - Shortcut starts on PreviewInput like v2 instead of an empty builder.
+
+## Audit batch 14 (About license)
+
+- Removed the duplicate summary License card; About now has one License
+  section with the full text and GitHub link.
