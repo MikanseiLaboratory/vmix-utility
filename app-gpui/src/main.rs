@@ -904,7 +904,7 @@ impl Shell {
             last_mark_out: None,
             shortcut_defs: load_shortcut_defs(),
             shortcut_search,
-            selected_shortcut: None,
+            selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
             shortcut_target_key: None,

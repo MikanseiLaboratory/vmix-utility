@@ -241,3 +241,8 @@ duplicate page error banners.
 
 - The shell root handles Escape and closes add-connection, donation, scan and
   shortcut-picker modals.
+
+## Audit batch 13 (seeker hint, default function)
+
+- Seeker shows the v2 keyboard hint.
+- Shortcut starts on PreviewInput like v2 instead of an empty builder.
