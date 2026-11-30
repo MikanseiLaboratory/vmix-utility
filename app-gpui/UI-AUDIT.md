@@ -121,3 +121,30 @@ button or modal is involved.
 
 Screenshots: `tmp-test/three-pane-final.png`,
 `tmp-test/three-pane-scrolled.png`.
+## Comprehensive audit pass (reported issues + cross-cutting)
+
+Fixed:
+
+- Blank Black/Transparent now uses two explicit option cards with swatch,
+  selected border/background and a 選択中 badge; hover no longer mimics the
+  selected border.
+- List Manager items are vertical full-width rows (index, filename, selected
+  check); disabled items no longer issue SelectIndex.
+- Input Manager type tags use `surface_alt` + `border_strong`; state labels use
+  `success_fg/warning_fg/danger_fg`, with separate fills. Each row also shows
+  the full input key, click-to-copy.
+- Shortcut page is three permanent panes: Shortcut / all Inputs / Builder.
+  Inputs are one-click selectable and scroll independently; Preview (0),
+  Program (-1) and Dynamic1–4 targets are always available.
+- Query suggestions: Mix values 1–15 labelled Mix2–Mix16 (v2 0-based mapping),
+  Duration presets 500–10000 ms; shown as chips under the parameter.
+- Cross-cutting: `Palette` gained surface_alt/hover/border_strong and state
+  foreground tokens; sidebar hover no longer overwrites selection; Settings
+  log-level and Shortcut batch use visual `.selected`; toasts auto-dismiss after
+  3 s; navigation clears stale errors.
+
+Still open from the parity audit (next pass): live input/list refresh, clear
+lists on host switch, shortcut parameter add/remove + per-input row model,
+seeker frame-step/keyboard, logs minimum-severity/follow-tail, connection
+delete confirmation, input sorting/batch rename, settings validation/Auto,
+duplicate page error banners.

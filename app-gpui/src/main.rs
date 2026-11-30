@@ -7,10 +7,11 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::base::Selectable;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Focusable, FocusHandle, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, AnyWindowHandle, div, linear_color_stop, linear_gradient, px, size,
+    Window, WindowBounds, WindowOptions, AnyWindowHandle, div, rgb, linear_color_stop, linear_gradient, px, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -107,6 +108,7 @@ pub(crate) enum AppEvent {
     Marked(Result<MarkResult, String>),
     ShowWindow,
     QuitApp,
+    Tick,
     UpdateChecked(Result<UpdateInfo, String>),
     UpdateDownloaded(Result<std::path::PathBuf, String>),
     ShortcutSent(Result<(), String>),
@@ -521,8 +523,8 @@ impl Render for ListsWindow {
                             .child(
                                 div()
                                     .flex()
-                                    .flex_wrap()
-                                    .gap_2()
+                                    .flex_col()
+                                    .gap_1()
                                     .children(items.iter().enumerate().map(|(item_index, item)| {
                                         let selected = item.selected
                                             || selected_index == Some(item_index as i32);
@@ -632,6 +634,8 @@ struct Shell {
     log_level_filter: String,
     marking: bool,
     toast: Option<String>,
+    toast_since: Option<std::time::Instant>,
+    toast_seen: String,
     settings_ip: Entity<InputState>,
     settings_port: Entity<InputState>,
     settings_http_port: Entity<InputState>,
@@ -820,6 +824,16 @@ impl Shell {
             let _ = update_tx.send(AppEvent::UpdateChecked(result));
         });
 
+        let tick_tx = tx.clone();
+        let tick_runtime = Arc::clone(&runtime);
+        tick_runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if tick_tx.send(AppEvent::Tick).is_err() {
+                    break;
+                }
+            }
+        });
         #[cfg(target_os = "windows")]
         let has_tray = tray_win::available();
         #[cfg(not(target_os = "windows"))]
@@ -891,6 +905,8 @@ impl Shell {
             log_level_filter: "all".to_string(),
             marking: false,
             toast: None,
+            toast_since: None,
+            toast_seen: String::new(),
             settings_ip,
             settings_port,
             settings_http_port,
@@ -1066,6 +1082,26 @@ impl Shell {
                 }
             }
             AppEvent::ShowWindow => focus_existing_window(),
+            AppEvent::Tick => {
+                if let Some(toast) = self.toast.clone() {
+                    let now = std::time::Instant::now();
+                    if self.toast_seen != toast || self.toast_since.is_none() {
+                        self.toast_seen = toast;
+                        self.toast_since = Some(now);
+                    } else if self
+                        .toast_since
+                        .map(|since| now.duration_since(since) >= Duration::from_secs(3))
+                        .unwrap_or(false)
+                    {
+                        self.toast = None;
+                        self.toast_since = None;
+                        self.toast_seen.clear();
+                    }
+                } else {
+                    self.toast_since = None;
+                    self.toast_seen.clear();
+                }
+            }
             AppEvent::QuitApp => {}
             AppEvent::ExportLogs { path, text } => {
                 if let Some(path) = path {
@@ -2024,6 +2060,23 @@ impl Shell {
         self.inputs.iter().find(|input| input.key == key)
     }
 
+    fn shortcut_target_display(&self) -> Option<(String, String)> {
+        let key = self.shortcut_target_key.as_deref()?;
+        if let Some(input) = self.inputs.iter().find(|input| input.key == key) {
+            return Some((
+                format!("#{} {}", input.number, input.title),
+                key.to_string(),
+            ));
+        }
+        let title = match key {
+            "0" => format!("{} (0)", self.tr("Preview")),
+            "-1" => format!("{} (-1)", self.tr("Program")),
+            "Dynamic1" | "Dynamic2" | "Dynamic3" | "Dynamic4" => key.to_string(),
+            _ => key.to_string(),
+        };
+        Some((title, key.to_string()))
+    }
+
     fn shortcut_url(&self, cx: &Context<Self>) -> String {
         if self.shortcut_needs_input() {
             if let Some(key) = self.shortcut_target_key.as_deref() {
@@ -2168,6 +2221,19 @@ impl Shell {
             urlencoding::encode(&key)
         );
         self.open_url(&url);
+    }
+
+    fn shortcut_suggestions(&self, key: &str) -> Vec<(String, String)> {
+        match key {
+            "Mix" => (1..=15)
+                .map(|value| (value.to_string(), format!("Mix {}", value + 1)))
+                .collect(),
+            "Duration" => [500, 1000, 1500, 2000, 3000, 5000, 10000]
+                .iter()
+                .map(|value| (value.to_string(), format!("{value} ms")))
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     fn shortcut_op_button(
@@ -2374,6 +2440,48 @@ impl Shell {
                                             )),
                                     ),
                             )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(
+                                        [
+                                            ("0", self.tr("Preview")),
+                                            ("-1", self.tr("Program")),
+                                            ("Dynamic1", "Dynamic1".to_string()),
+                                            ("Dynamic2", "Dynamic2".to_string()),
+                                            ("Dynamic3", "Dynamic3".to_string()),
+                                            ("Dynamic4", "Dynamic4".to_string()),
+                                        ]
+                                        .into_iter()
+                                        .map(|(value, label)| {
+                                            let key = value.to_string();
+                                            let selected =
+                                                self.shortcut_target_key.as_deref() == Some(value);
+                                            div()
+                                                .id(format!("shortcut-special-{value}"))
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_md()
+                                                .border_1()
+                                                .border_color(if selected {
+                                                    p.accent
+                                                } else {
+                                                    p.border
+                                                })
+                                                .bg(if selected { p.selection } else { p.muted_bg })
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .hover(move |style| style.bg(p.selection))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.shortcut_target_key = Some(key.clone());
+                                                    cx.notify();
+                                                }))
+                                                .child(label)
+                                        }),
+                                    ),
+                            )
                             .child(Input::new(&self.shortcut_input_search))
                             .child(
                                 div()
@@ -2406,7 +2514,7 @@ impl Shell {
                                             .rounded_md()
                                             .bg(if selected { p.selection } else { p.muted_bg })
                                             .cursor_pointer()
-                                            .hover(move |style| style.bg(p.selection))
+                                            .hover(move |style| style.bg(p.hover))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.shortcut_target_key = Some(key.clone());
                                                 cx.notify();
@@ -2494,7 +2602,7 @@ impl Shell {
                                                     .child(definition.description.clone()),
                                             )
                                         })
-                                        .when_some(self.shortcut_target(), |this, input| {
+                                        .when_some(self.shortcut_target_display(), |this, (title, key)| {
                                             this.child(
                                                 div()
                                                     .flex()
@@ -2521,10 +2629,7 @@ impl Shell {
                                                                     .overflow_hidden()
                                                                     .whitespace_nowrap()
                                                                     .truncate()
-                                                                    .child(format!(
-                                                                        "#{} {}",
-                                                                        input.number, input.title
-                                                                    )),
+                                                                    .child(title),
                                                             )
                                                             .child(
                                                                 div()
@@ -2534,7 +2639,7 @@ impl Shell {
                                                                     .overflow_hidden()
                                                                     .whitespace_nowrap()
                                                                     .truncate()
-                                                                    .child(input.key.clone()),
+                                                                    .child(key),
                                                             ),
                                                     ),
                                             )
@@ -2550,24 +2655,79 @@ impl Shell {
                                         .children(self.shortcut_params.iter().enumerate().map(
                                             |(index, param)| {
                                                 let key = param.key.clone();
+                                                let suggestions = self.shortcut_suggestions(&key);
                                                 div()
                                                     .flex()
-                                                    .items_center()
-                                                    .gap_2()
+                                                    .flex_col()
+                                                    .gap_1()
                                                     .child(
                                                         div()
-                                                            .w(px(110.))
-                                                            .text_sm()
-                                                            .child(key),
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_2()
+                                                            .child(
+                                                                div()
+                                                                    .w(px(110.))
+                                                                    .text_sm()
+                                                                    .child(key),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex_1()
+                                                                    .min_w(px(0.))
+                                                                    .child(Input::new(&param.value)),
+                                                            )
+                                                            .child(self.shortcut_op_button(index, 0, "=", cx))
+                                                            .child(self.shortcut_op_button(index, 1, "+=", cx))
+                                                            .child(self.shortcut_op_button(index, -1, "-=", cx)),
                                                     )
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .child(Input::new(&param.value)),
-                                                    )
-                                                    .child(self.shortcut_op_button(index, 0, "=", cx))
-                                                    .child(self.shortcut_op_button(index, 1, "+=", cx))
-                                                    .child(self.shortcut_op_button(index, -1, "-=", cx))
+                                                    .when(!suggestions.is_empty(), |this| {
+                                                        this.child(
+                                                            div()
+                                                                .id(format!("shortcut-suggestions-{index}"))
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .flex_wrap()
+                                                                .child(
+                                                                    div()
+                                                                        .text_xs()
+                                                                        .text_color(p.muted_fg)
+                                                                        .whitespace_nowrap()
+                                                                        .child(self.tr("Suggestions")),
+                                                                )
+                                                                .children(suggestions.into_iter().map(
+                                                                    |(suggestion_value, suggestion_label)| {
+                                                                        let value = param.value.clone();
+                                                                        let suggestion_for_click = suggestion_value.clone();
+                                                                        div()
+                                                                            .id(format!(
+                                                                                "shortcut-suggestion-{index}-{suggestion_value}"
+                                                                            ))
+                                                                            .px_2()
+                                                                            .py_1()
+                                                                            .rounded_md()
+                                                                            .bg(p.muted_bg)
+                                                                            .border_1()
+                                                                            .border_color(p.border)
+                                                                            .text_xs()
+                                                                            .cursor_pointer()
+                                                                            .hover(move |style| style.bg(p.selection))
+                                                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                                                value.update(cx, |state, cx| {
+                                                                                    state.set_value(
+                                                                                        suggestion_for_click.clone(),
+                                                                                        window,
+                                                                                        cx,
+                                                                                    );
+                                                                                });
+                                                                                cx.notify();
+                                                                            }))
+                                                                            .child(suggestion_label)
+                                                                    },
+                                                                )),
+                                                        )
+                                                    })
                                             },
                                         ))
                                         .child(
@@ -2705,6 +2865,7 @@ impl Shell {
                                                     Button::new("toggle-shortcut-batch")
                                                         .outline()
                                                         .toggled(self.shortcut_batch)
+                                                        .selected(self.shortcut_batch)
                                                         .label(if self.shortcut_batch {
                                                             self.tr("Close batch")
                                                         } else {
@@ -3826,11 +3987,11 @@ impl Shell {
                         let port = self.selected_port();
                         let editing = self.editing_input_key.as_deref() == Some(input.key.as_str());
                         let deleting = self.deleting_input_key.as_deref() == Some(input.key.as_str());
-                        let (state_label, state_color) = match input.state.as_str() {
-                            "Running" => (self.tr("Running"), p.success),
-                            "Paused" => (self.tr("Paused"), p.warning),
-                            "Completed" => (self.tr("Completed"), p.success),
-                            "Offline" => (self.tr("Offline"), p.danger),
+                        let (state_label, state_fg) = match input.state.as_str() {
+                            "Running" => (self.tr("Running"), p.success_fg),
+                            "Paused" => (self.tr("Paused"), p.warning_fg),
+                            "Completed" => (self.tr("Completed"), p.accent),
+                            "Offline" => (self.tr("Offline"), p.danger_fg),
                             other => (other.to_string(), p.muted_fg),
                         };
 
@@ -3847,7 +4008,7 @@ impl Shell {
                                     .gap_2()
                                     .px_4()
                                     .py_2()
-                                    .hover(move |style| style.bg(p.muted_bg))
+                                    .hover(move |style| style.bg(p.hover))
                                     .child(
                                         div()
                                             .w(px(44.))
@@ -3859,11 +4020,34 @@ impl Shell {
                                         div()
                                             .flex_1()
                                             .min_w(px(120.))
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .truncate()
-                                            .text_sm()
-                                            .child(input.title.clone()),
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .truncate()
+                                                    .text_sm()
+                                                    .child(input.title.clone()),
+                                            )
+                                            .child({
+                                                let copy_key = input.key.clone();
+                                                div()
+                                                    .id(("copy-input-key", input.number as usize))
+                                                    .text_xs()
+                                                    .font_family("Consolas")
+                                                    .text_color(p.muted_fg)
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .truncate()
+                                                    .cursor_pointer()
+                                                    .hover(move |style| style.text_color(p.accent))
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.copy_text(copy_key.clone(), cx);
+                                                        cx.notify();
+                                                    }))
+                                                    .child(input.key.clone())
+                                            }),
                                     )
                                     .child(
                                         div()
@@ -3873,9 +4057,11 @@ impl Shell {
                                                     .px_2()
                                                     .py_1()
                                                     .rounded_md()
-                                                    .bg(p.muted_bg)
+                                                    .bg(p.surface_alt)
+                                                    .border_1()
+                                                    .border_color(p.border_strong)
                                                     .text_xs()
-                                                    .text_color(p.muted_fg)
+                                                    .text_color(p.text)
                                                     .child(input.input_type.clone()),
                                             ),
                                     )
@@ -3887,9 +4073,11 @@ impl Shell {
                                                     .px_2()
                                                     .py_1()
                                                     .rounded_full()
-                                                    .bg(state_color.alpha(0.12))
+                                                    .bg(state_fg.alpha(0.12))
+                                                    .border_1()
+                                                    .border_color(state_fg.alpha(0.35))
                                                     .text_xs()
-                                                    .text_color(state_color)
+                                                    .text_color(state_fg)
                                                     .child(state_label),
                                             ),
                                     )
@@ -4162,15 +4350,17 @@ impl Shell {
                     .child(
                         div()
                             .flex()
-                            .flex_wrap()
-                            .gap_2()
+                            .flex_col()
+                            .gap_1()
                             .children(items.iter().enumerate().map(|(index, item)| {
                                 let click_host = row_host.clone();
                                 let item_index = index as i32;
                                 let selected = item.selected || selected_index == Some(item_index);
                                 let enabled = item.enabled;
+                                let item_title = item.title.clone();
                                 div()
                                     .id(("list-item", (list_number as usize) * 1000 + index))
+                                    .w_full()
                                     .flex()
                                     .items_center()
                                     .gap_2()
@@ -4197,14 +4387,37 @@ impl Shell {
                                     .cursor_pointer()
                                     .hover(move |style| style.bg(p.selection))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.select_video_item(
-                                            click_host.clone(),
-                                            row_port,
-                                            list_number,
-                                            item_index,
-                                        );
+                                        if enabled {
+                                            this.select_video_item(
+                                                click_host.clone(),
+                                                row_port,
+                                                list_number,
+                                                item_index,
+                                            );
+                                        } else {
+                                            this.error = Some(this.tr_args(
+                                                "{title} is disabled",
+                                                &[("title", item_title.clone())],
+                                            ));
+                                        }
                                         cx.notify();
                                     }))
+                                    .child(
+                                        div()
+                                            .w(px(30.))
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child((index + 1).to_string()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.))
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .truncate()
+                                            .child(item.title.clone()),
+                                    )
                                     .when(selected, |this| {
                                         this.child(
                                             Icon::new(IconName::Check)
@@ -4212,7 +4425,6 @@ impl Shell {
                                                 .text_color(p.success),
                                         )
                                     })
-                                    .child(format!("{}  {}", index + 1, item.title))
                             })),
                     )
             }))
@@ -4648,6 +4860,98 @@ impl Shell {
                 )
             })
     }
+    fn blank_background_option(
+        &self,
+        transparent: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let selected = self.blank_transparent == transparent;
+        let label = if transparent {
+            self.tr("Transparent")
+        } else {
+            self.tr("Black")
+        };
+        let description = if transparent {
+            self.tr("Transparent alpha output.")
+        } else {
+            self.tr("Solid black output.")
+        };
+        div()
+            .id(if transparent {
+                "blank-background-transparent"
+            } else {
+                "blank-background-black"
+            })
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .items_center()
+            .gap_3()
+            .p_3()
+            .rounded_lg()
+            .border_1()
+            .border_color(if selected { p.accent } else { p.border })
+            .bg(if selected { p.selection } else { p.muted_bg })
+            .cursor_pointer()
+            .when(!selected, |this| this.hover(move |style| style.border_color(p.accent)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.blank_transparent = transparent;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w(px(52.))
+                    .h(px(34.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(if transparent { p.muted_fg } else { p.border })
+                    .bg(if transparent { p.background } else { rgb(0x000000).into() })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(transparent, |this| {
+                        this.child(
+                            Icon::new(IconName::Circle)
+                                .size(px(14.))
+                                .text_color(p.muted_fg),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(p.muted_fg)
+                            .child(description),
+                    ),
+            )
+            .when(selected, |this| {
+                this.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded_full()
+                        .bg(p.accent.alpha(0.18))
+                        .text_xs()
+                        .text_color(p.text)
+                        .child(self.tr("Selected")),
+                )
+            })
+    }
+
     fn render_blank(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let host = self.selected_host.clone().unwrap_or_default();
@@ -4795,29 +5099,9 @@ impl Shell {
                                 .child(
                                     div()
                                         .flex()
-                                        .gap_2()
-                                        .child(
-                                            Button::new("blank-black")
-                                                .outline()
-                                                .toggled(!self.blank_transparent)
-                                                .icon(IconName::Square)
-                                                .label(self.tr("Black"))
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.blank_transparent = false;
-                                                    cx.notify();
-                                                })),
-                                        )
-                                        .child(
-                                            Button::new("blank-transparent")
-                                                .outline()
-                                                .toggled(self.blank_transparent)
-                                                .icon(IconName::Circle)
-                                                .label(self.tr("Transparent"))
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.blank_transparent = true;
-                                                    cx.notify();
-                                                })),
-                                        ),
+                                        .gap_3()
+                                        .child(self.blank_background_option(false, p, cx))
+                                        .child(self.blank_background_option(true, p, cx)),
                                 ),
                         )
                         .child(
@@ -5209,6 +5493,7 @@ impl Shell {
                             Button::new(format!("settings-level-{level}"))
                                 .ghost()
                                 .toggled(selected)
+                                .selected(selected)
                                 .label(level)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.settings_log_level = level_for_click.clone();

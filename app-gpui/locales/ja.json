@@ -328,5 +328,12 @@
   "Change": "変更",
   "Select Input": "Input を選択",
   "Close": "閉じる",
-  "Recent": "最近"
+  "Recent": "最近",
+  "Solid black output.": "黒で塗りつぶした Blank を作成します。",
+  "Transparent alpha output.": "透明（アルファ）の Blank を作成します。",
+  "Selected": "選択中",
+  "Suggestions": "候補",
+  "Preview": "プレビュー",
+  "Program": "プログラム",
+  "Special targets": "特殊ターゲット"
 }
