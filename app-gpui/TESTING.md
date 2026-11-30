@@ -19,8 +19,9 @@ need a live vMix instance or a desktop session.
 | Lists | VideoList card, item selection via `SelectIndex` | Pass |
 | Lists | Secondary window opens and refreshes every 2 s | Pass |
 | Lists | Reopening a list focuses the existing window (2 clicks → 1 window) | Pass |
-| Seeker | Video selector, timeline, transport, frame seek | Pass |
+| Seeker | Video selector, timeline, transport, frame seek | Pass (runtime polls every 400 ms) |
 | Seeker | Mark In/Out/reset | Pass |
+| Seeker | External vMix Restart reflected in the UI (12.946 → 8.008) | Pass |
 | Seeker | Keyboard: Space/arrows/Shift+arrows/I/O/R | Pass |
 | Blank | Create 1 Black Blank: 35 → 36 inputs, toast/count | Pass |
 | Blank | Remove the test input via `RemoveInput`: back to 35 | Pass |

@@ -602,6 +602,7 @@ struct Shell {
     scan_performed: bool,
     scan_results: Vec<VmixScanResult>,
     vmix_runtime: Option<VmixRuntimeState>,
+    runtime_poll_pending: bool,
     selected_video_key: Option<String>,
     seek_frame: Entity<InputState>,
     mark_frame: Entity<InputState>,
@@ -861,6 +862,7 @@ impl Shell {
             scan_performed: false,
             scan_results: Vec::new(),
             vmix_runtime: None,
+            runtime_poll_pending: false,
             selected_video_key: None,
             seek_frame,
             mark_frame,
@@ -1020,7 +1022,9 @@ impl Shell {
                     }
                 }
             }
-            AppEvent::Runtime(result) => match result {
+            AppEvent::Runtime(result) => {
+                self.runtime_poll_pending = false;
+                match result {
                 Ok(runtime) => {
                     let valid = self
                         .selected_video_key
@@ -1033,7 +1037,9 @@ impl Shell {
                     self.vmix_runtime = Some(runtime);
                 }
                 Err(error) => self.error = Some(error),
-            },
+                }
+                self.schedule_runtime_poll();
+            }
             AppEvent::ServerStatus(result) => match result {
                 Ok(status) => {
                     self.http_status = Some(status);
@@ -1516,7 +1522,28 @@ impl Shell {
         });
     }
 
+    fn schedule_runtime_poll(&mut self) {
+        if self.nav != PAGE_SEEKER || self.runtime_poll_pending {
+            return;
+        }
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime_poll_pending = true;
+        self.runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let result = core.connections.runtime_state(&host, Some(port)).await;
+            let _ = tx.send(AppEvent::Runtime(result));
+        });
+    }
+
     fn load_runtime(&self) {
+        if self.runtime_poll_pending {
+            return;
+        }
         let Some(host) = self.selected_host.clone() else {
             return;
         };
@@ -4219,35 +4246,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap_4()
-            .id("seeker-page")
-            .track_focus(&self.seeker_focus)
-            .focusable()
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.seeker_focus.focus(window, cx);
-            }))
-            .on_key_down(move |event, _window, cx| {
-                let keys = seeker_keys.clone();
-                let key = event.keystroke.key.clone();
-                let shift = event.keystroke.modifiers.shift;
-                let _ = keys.update(cx, |this, cx| {
-                    match key.as_str() {
-                        "space" => {
-                            let running = this
-                                .selected_video()
-                                .map(|video| video.state == "Running")
-                                .unwrap_or(false);
-                            this.transport(if running { "Pause" } else { "Play" });
-                        }
-                        "left" => this.seek_relative(if shift { -5000 } else { -1000 }),
-                        "right" => this.seek_relative(if shift { 5000 } else { 1000 }),
-                        "i" => this.mark_at_playhead("in"),
-                        "o" => this.mark_at_playhead("out"),
-                        "r" => this.reset_marks(),
-                        _ => {}
-                    }
-                    cx.notify();
-                });
-            })
+
             .child(self.page_header(
                 self.nav_label(PAGE_SEEKER),
                 self.tr("Seek, transport and set Mark In/Out on playable inputs."),
