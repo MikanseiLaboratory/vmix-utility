@@ -206,3 +206,9 @@ duplicate page error banners.
 - ListWindow/ListsWindow live refresh now carries Result: a failed poll sets the
   footer message instead of silently freezing stale data. Successful polls clear
   the message.
+
+## Audit batch 7 (bulk rename, batch rows)
+
+- Input Manager supports multiple simultaneous row edits; each row keeps its own
+  InputState, and Apply all sends every non-empty name.
+- Shortcut batch results show each generated URL and a per-input Send action.
