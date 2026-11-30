@@ -2608,6 +2608,17 @@ impl Shell {
                         &[("count", self.shortcut_defs.len().to_string())],
                     )),
             )
+            .when(filtered.len() > self.shortcut_visible_limit, |this| {
+                this.child(
+                    Button::new("shortcut-show-more-top")
+                        .outline()
+                        .label(self.tr("Show more"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.shortcut_visible_limit += 150;
+                            cx.notify();
+                        })),
+                )
+            })
             .child(
                 div()
                     .px_3()
@@ -2668,17 +2679,7 @@ impl Shell {
                                                 ],
                                             )),
                                     )
-                                    .when(filtered.len() > self.shortcut_visible_limit, |this| {
-                                        this.child(
-                                            Button::new("shortcut-show-more")
-                                                .ghost()
-                                                .label(self.tr("Show more"))
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.shortcut_visible_limit += 150;
-                                                    cx.notify();
-                                                })),
-                                        )
-                                    }),
+
                             )
                             .child(
                                 div()
