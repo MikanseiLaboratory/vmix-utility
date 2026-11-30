@@ -171,3 +171,12 @@ duplicate page error banners.
   -1f/+1f frame-step buttons were added.
 - Connection removal requires a second click; Logs severity is minimum-level
   with trace; page headers wrap; duplicate error banners removed.
+## Shortcut pane alignment
+
+- Function and Inputs panes are both 520 px tall with the same structure:
+  header + one-line quick-target row + search + scrollable list.
+- Search fields and list tops now share the same y-position; list heights are
+  equal. The function pane gained the v2 quick picks (PreviewInput, Cut, Fade,
+  Merge, Stinger1/2, OverlayInput1/2) in a horizontal scroll row.
+- Input special targets (Preview/Program/Dynamic1–4) occupy the same one-line
+  row height instead of a wrapping block that pushed the search field down.

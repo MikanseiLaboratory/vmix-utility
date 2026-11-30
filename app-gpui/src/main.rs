@@ -2424,6 +2424,7 @@ impl Shell {
                     .child(
                         div()
                             .w(px(220.))
+                            .h(px(520.))
                             .flex()
                             .flex_col()
                             .gap_2()
@@ -2432,11 +2433,76 @@ impl Shell {
                             .bg(p.glass)
                             .border_1()
                             .border_color(p.border)
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .child(self.tr("Shortcuts")),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr_args(
+                                                "{count} shortcuts",
+                                                &[("count", filtered.len().to_string())],
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("shortcut-quick-picks")
+                                    .h(px(30.))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .overflow_x_scroll()
+                                    .children(
+                                        [
+                                            ("PreviewInput", "Preview"),
+                                            ("Cut", "Cut"),
+                                            ("Fade", "Fade"),
+                                            ("Merge", "Merge"),
+                                            ("Stinger1", "Stinger1"),
+                                            ("Stinger2", "Stinger2"),
+                                            ("OverlayInput1", "Overlay1"),
+                                            ("OverlayInput2", "Overlay2"),
+                                        ]
+                                        .into_iter()
+                                        .map(|(name, label)| {
+                                            let selected = self.selected_shortcut.as_deref() == Some(name);
+                                            let name = name.to_string();
+                                            div()
+                                                .id(format!("shortcut-quick-{name}"))
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_md()
+                                                .border_1()
+                                                .border_color(if selected { p.accent } else { p.border })
+                                                .bg(if selected { p.selection } else { p.muted_bg })
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .hover(move |style| style.bg(p.hover))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    this.select_shortcut(name.clone(), window, cx);
+                                                    cx.notify();
+                                                }))
+                                                .child(label)
+                                        }),
+                                    ),
+                            )
                             .child(Input::new(&self.shortcut_search))
                             .child(
                                 div()
                                     .id("shortcut-list")
-                                    .h(px(300.))
+                                    .flex_1()
+                                    .min_h(px(0.))
                                     .overflow_y_scroll()
                                     .flex()
                                     .flex_col()
@@ -2514,9 +2580,12 @@ impl Shell {
                             )
                             .child(
                                 div()
+                                    .id("shortcut-specials")
+                                    .h(px(30.))
                                     .flex()
-                                    .flex_wrap()
+                                    .items_center()
                                     .gap_1()
+                                    .overflow_x_scroll()
                                     .children(
                                         [
                                             ("0", self.tr("Preview")),
