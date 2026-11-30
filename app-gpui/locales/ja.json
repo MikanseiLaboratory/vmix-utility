@@ -287,5 +287,6 @@
   "Suggestions": "候補",
   "Preview": "プレビュー",
   "Program": "プログラム",
-  "Special targets": "特殊ターゲット"
+  "Special targets": "特殊ターゲット",
+  "Apply all ({count})": "すべて適用 ({count})"
 }

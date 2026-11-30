@@ -599,6 +599,7 @@ struct Shell {
     input_sort_key: String,
     input_sort_asc: bool,
     editing_input_key: Option<String>,
+    editing_inputs: HashMap<String, Entity<InputState>>,
     deleting_input_key: Option<String>,
     auto_refresh: HashMap<String, AutoRefreshConfig>,
     video_lists: Vec<VmixVideoListInput>,
@@ -875,6 +876,7 @@ impl Shell {
             input_sort_key: "number".to_string(),
             input_sort_asc: true,
             editing_input_key: None,
+            editing_inputs: HashMap::new(),
             deleting_input_key: None,
             auto_refresh,
             video_lists: Vec::new(),
@@ -1021,6 +1023,9 @@ impl Shell {
                     match result {
                         Ok(inputs) => {
                             self.inputs = inputs;
+                            self.editing_inputs.retain(|key, _| {
+                                self.inputs.iter().any(|input| &input.key == key)
+                            });
                             if self.shortcut_target_key.as_deref().map_or(true, |key| {
                                 !self.inputs.iter().any(|input| input.key == key)
                             }) {
@@ -1466,6 +1471,29 @@ impl Shell {
             }
             Err(error) => self.error = Some(error),
         }
+    }
+
+    fn rename_input_to(&mut self, host: String, port: u16, key: String, name: String) {
+        if name.is_empty() {
+            return;
+        }
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.rename_input(&host, Some(port), &key, &name).await {
+                Ok(()) => match core.connections.inputs(&host, Some(port)).await {
+                    Ok(inputs) => {
+                        let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
+                    }
+                    Err(error) => {
+                        let _ = tx.send(AppEvent::Error(error));
+                    }
+                },
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
     }
 
     fn rename_input(&mut self, host: String, port: u16, key: String, cx: &mut Context<Self>) {
@@ -3084,6 +3112,7 @@ impl Shell {
                                                     .children(self.inputs.iter().enumerate().map(|(index, input)| {
                                                         let url = self.shortcut_url_for_input(cx, &input.key);
                                                         let copy_url = url.clone();
+                                                        let send_key = input.key.clone();
                                                         div()
                                                             .flex()
                                                             .items_center()
@@ -3102,12 +3131,31 @@ impl Shell {
                                                             .child(
                                                                 div()
                                                                     .flex_1()
-                                                                    .text_xs()
+                                                                    .min_w(px(0.))
+                                                                    .flex()
+                                                                    .flex_col()
                                                                     .child(
-                                                                        input
-                                                                            .short_title
-                                                                            .clone()
-                                                                            .unwrap_or_else(|| input.title.clone()),
+                                                                        div()
+                                                                            .text_xs()
+                                                                            .overflow_hidden()
+                                                                            .whitespace_nowrap()
+                                                                            .truncate()
+                                                                            .child(
+                                                                                input
+                                                                                    .short_title
+                                                                                    .clone()
+                                                                                    .unwrap_or_else(|| input.title.clone()),
+                                                                            ),
+                                                                    )
+                                                                    .child(
+                                                                        div()
+                                                                            .text_xs()
+                                                                            .font_family("Consolas")
+                                                                            .text_color(p.muted_fg)
+                                                                            .overflow_hidden()
+                                                                            .whitespace_nowrap()
+                                                                            .truncate()
+                                                                            .child(url.clone()),
                                                                     ),
                                                             )
                                                             .child(
@@ -3124,6 +3172,18 @@ impl Shell {
                                                                         cx.notify();
                                                                     }))
                                                                     .child(self.tr("Copy")),
+                                                            )
+                                                            .child(
+                                                                Button::new(format!("send-batch-{index}"))
+                                                                    .ghost()
+                                                                    .icon(IconName::Send)
+                                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.send_shortcut_for(
+                                                                            Some(send_key.clone()),
+                                                                            cx,
+                                                                        );
+                                                                        cx.notify();
+                                                                    })),
                                                             )
                                                     })),
                                             )
@@ -3160,6 +3220,10 @@ impl Shell {
     }
 
     fn send_shortcut(&mut self, cx: &mut Context<Self>) {
+        self.send_shortcut_for(self.shortcut_target_key.clone(), cx);
+    }
+
+    fn send_shortcut_for(&mut self, input_key: Option<String>, cx: &mut Context<Self>) {
         let Some(def) = self.current_shortcut().cloned() else {
             self.error = Some(self.tr("Select a function first."));
             return;
@@ -3167,7 +3231,7 @@ impl Shell {
         let (host, port) = self.shortcut_endpoint();
         let mut params = HashMap::new();
         if self.shortcut_needs_input() {
-            if let Some(key) = self.shortcut_target_key.as_deref() {
+            if let Some(key) = input_key.as_deref().or(self.shortcut_target_key.as_deref()) {
                 params.insert("Input".to_string(), key.to_string());
             }
         }
@@ -4104,7 +4168,38 @@ impl Shell {
                         this.load_inputs();
                         cx.notify();
                     })),
-            );
+            )
+            .when(!self.editing_inputs.is_empty(), |this| {
+                this.child(
+                    Button::new("apply-all-input-names")
+                        .primary()
+                        .label(self.tr_args(
+                            "Apply all ({count})",
+                            &[("count", self.editing_inputs.len().to_string())],
+                        ))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let Some(host) = this.selected_host.clone() else {
+                                return;
+                            };
+                            let port = this.selected_port();
+                            let entries: Vec<(String, String)> = this
+                                .editing_inputs
+                                .iter()
+                                .map(|(key, state)| (
+                                    key.clone(),
+                                    state.read(cx).value().trim().to_string(),
+                                ))
+                                .filter(|(_, name)| !name.is_empty())
+                                .collect();
+                            for (key, name) in entries {
+                                this.rename_input_to(host.clone(), port, key, name);
+                            }
+                            this.editing_inputs.clear();
+                            this.editing_input_key = None;
+                            cx.notify();
+                        })),
+                )
+            });
 
         div()
             .flex()
@@ -4172,9 +4267,12 @@ impl Shell {
                         let remove_host = rename_host.clone();
                         let key = input.key.clone();
                         let rename_key = key.clone();
+                        let rename_title = input.title.clone();
                         let remove_key = key.clone();
+                        let save_key = key.clone();
+                        let cancel_key = key.clone();
                         let port = self.selected_port();
-                        let editing = self.editing_input_key.as_deref() == Some(input.key.as_str());
+                        let editing = self.editing_inputs.contains_key(input.key.as_str());
                         let deleting = self.deleting_input_key.as_deref() == Some(input.key.as_str());
                         let (state_label, state_fg) = match input.state.as_str() {
                             "Running" => (self.tr("Running"), p.success_fg),
@@ -4281,7 +4379,12 @@ impl Shell {
                                                     .ghost()
                                                     .icon(IconName::Pencil)
                                                     .label(self.tr("Rename"))
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                                        let state = cx.new(|cx| {
+                                                            InputState::new(window, cx)
+                                                                .default_value(rename_title.clone())
+                                                        });
+                                                        this.editing_inputs.insert(rename_key.clone(), state);
                                                         this.editing_input_key = Some(rename_key.clone());
                                                         this.deleting_input_key = None;
                                                         cx.notify();
@@ -4305,13 +4408,14 @@ impl Shell {
                                                         } else {
                                                             this.deleting_input_key = Some(remove_key.clone());
                                                             this.editing_input_key = None;
+                                                            this.editing_inputs.remove(&remove_key);
                                                         }
                                                         cx.notify();
                                                     })),
                                             ),
                                     ),
                             )
-                            .when(editing, |this| {
+                            .when_some(self.editing_inputs.get(&input.key).cloned(), |this, edit_state| {
                                 this.child(
                                     div()
                                         .flex()
@@ -4319,18 +4423,27 @@ impl Shell {
                                         .gap_2()
                                         .px_4()
                                         .pb_3()
-                                        .child(div().w(px(300.)).child(Input::new(&self.input_edit)))
+                                        .child(div().w(px(300.)).child(Input::new(&edit_state)))
                                         .child(
                                             Button::new(("save-input", input.number as usize))
                                                 .primary()
                                                 .label(self.tr("Save name"))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.rename_input(
-                                                        rename_host.clone(),
-                                                        port,
-                                                        key.clone(),
-                                                        cx,
-                                                    );
+                                                    let name = edit_state
+                                                        .read(cx)
+                                                        .value()
+                                                        .trim()
+                                                        .to_string();
+                                                    if !name.is_empty() {
+                                                        this.rename_input_to(
+                                                            rename_host.clone(),
+                                                            port,
+                                                            save_key.clone(),
+                                                            name,
+                                                        );
+                                                    }
+                                                    this.editing_inputs.remove(&save_key);
+                                                    this.editing_input_key = None;
                                                     cx.notify();
                                                 })),
                                         )
@@ -4338,7 +4451,8 @@ impl Shell {
                                             Button::new(("cancel-input", input.number as usize))
                                                 .outline()
                                                 .label(self.tr("Cancel"))
-                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.editing_inputs.remove(&cancel_key);
                                                     this.editing_input_key = None;
                                                     cx.notify();
                                                 })),
