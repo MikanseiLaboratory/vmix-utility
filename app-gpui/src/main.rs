@@ -653,6 +653,7 @@ struct Shell {
     last_mark_out: Option<i64>,
     shortcut_defs: Vec<ShortcutDef>,
     shortcut_search: Entity<InputState>,
+    shortcut_visible_limit: usize,
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
     shortcut_input_search: Entity<InputState>,
@@ -981,6 +982,7 @@ impl Shell {
             last_mark_out: None,
             shortcut_defs: load_shortcut_defs(),
             shortcut_search,
+            shortcut_visible_limit: 150,
             selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
@@ -2661,11 +2663,22 @@ impl Shell {
                                             .child(self.tr_args(
                                                 "{shown} / {total} shortcuts",
                                                 &[
-                                                    ("shown", filtered.len().min(150).to_string()),
+                                                    ("shown", filtered.len().min(self.shortcut_visible_limit).to_string()),
                                                     ("total", filtered.len().to_string()),
                                                 ],
                                             )),
-                                    ),
+                                    )
+                                    .when(filtered.len() > self.shortcut_visible_limit, |this| {
+                                        this.child(
+                                            Button::new("shortcut-show-more")
+                                                .ghost()
+                                                .label(self.tr("Show more"))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.shortcut_visible_limit += 150;
+                                                    cx.notify();
+                                                })),
+                                        )
+                                    }),
                             )
                             .child(
                                 div()
@@ -2719,7 +2732,7 @@ impl Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .children(filtered.iter().take(150).enumerate().map(|(index, definition)| {
+                                    .children(filtered.iter().take(self.shortcut_visible_limit).enumerate().map(|(index, definition)| {
                                         let name = definition.name.clone();
                                         let selected = self.selected_shortcut.as_deref()
                                             == Some(definition.name.as_str());
