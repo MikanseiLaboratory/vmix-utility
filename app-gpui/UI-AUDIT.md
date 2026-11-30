@@ -161,3 +161,13 @@ duplicate page error banners.
 - Connection removal requires a second click (Confirm) and uses danger styling.
 - Language chips wrap; Logging row is labelled "Enable logging".
 - Duplicate License card removed from About.
+## Audit batch 3 (live data and seeker accuracy)
+
+- Input/Lists now re-fetch while their page is visible using the selected
+  connection's auto-refresh interval (minimum 500 ms), and host changes clear
+  stale inputs, lists, runtime and shortcut target data.
+- Connect reloads lists when the List page is active; disconnect clears lists.
+- Seeker seeks clamp to duration; invalid frame input now reports an error;
+  -1f/+1f frame-step buttons were added.
+- Connection removal requires a second click; Logs severity is minimum-level
+  with trace; page headers wrap; duplicate error banners removed.

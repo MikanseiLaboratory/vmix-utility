@@ -605,6 +605,7 @@ struct Shell {
     scan_results: Vec<VmixScanResult>,
     vmix_runtime: Option<VmixRuntimeState>,
     runtime_poll_pending: bool,
+    data_poll_pending: bool,
     selected_video_key: Option<String>,
     seek_frame: Entity<InputState>,
     mark_frame: Entity<InputState>,
@@ -876,6 +877,7 @@ impl Shell {
             scan_results: Vec::new(),
             vmix_runtime: None,
             runtime_poll_pending: false,
+            data_poll_pending: false,
             selected_video_key: None,
             seek_frame,
             mark_frame,
@@ -948,12 +950,15 @@ impl Shell {
                 if !selection_exists {
                     self.selected_host = self.statuses.first().map(|status| status.host.clone());
                     self.inputs.clear();
+                    self.video_lists.clear();
                     self.vmix_runtime = None;
                     self.selected_video_key = None;
+                    self.shortcut_target_key = None;
                 }
                 if self.nav == PAGE_SEEKER {
                     self.load_runtime();
                 }
+                self.schedule_data_poll();
             }
             AppEvent::Connected(result) => {
                 self.connecting = None;
@@ -962,6 +967,9 @@ impl Shell {
                         self.show_add_connection = false;
                         self.selected_host = Some(connection.host.clone());
                         self.inputs.clear();
+                        self.video_lists.clear();
+                        self.runtime_poll_pending = false;
+                        self.data_poll_pending = false;
                         if let Some(existing) = self
                             .statuses
                             .iter_mut()
@@ -972,6 +980,9 @@ impl Shell {
                             self.statuses.push(connection);
                         }
                         self.load_inputs();
+                        if self.nav == PAGE_LISTS {
+                            self.load_video_lists();
+                        }
                         self.error = None;
                     }
                     Err(error) => self.error = Some(error),
@@ -984,6 +995,7 @@ impl Shell {
                         if let Some(host) = self.selected_host.clone() {
                             self.statuses.retain(|status| status.host != host);
                             self.inputs.clear();
+                            self.video_lists.clear();
                             self.vmix_runtime = None;
                             self.selected_video_key = None;
                         }
@@ -993,6 +1005,7 @@ impl Shell {
                 }
             }
             AppEvent::Inputs { host, result } => {
+                self.data_poll_pending = false;
                 if self.selected_host.as_ref() == Some(&host) {
                     match result {
                         Ok(inputs) => {
@@ -1007,6 +1020,7 @@ impl Shell {
                         Err(error) => self.error = Some(error),
                     }
                 }
+                self.schedule_data_poll();
             }
             AppEvent::Interfaces(interfaces) => {
                 if self.selected_interface.is_none() {
@@ -1025,6 +1039,7 @@ impl Shell {
                 }
             }
             AppEvent::VideoLists { host, result } => {
+                self.data_poll_pending = false;
                 self.video_lists_loading = false;
                 if self.selected_host.as_ref() == Some(&host) {
                     match result {
@@ -1035,6 +1050,7 @@ impl Shell {
                         Err(error) => self.error = Some(error),
                     }
                 }
+                self.schedule_data_poll();
             }
             AppEvent::Runtime(result) => {
                 self.runtime_poll_pending = false;
@@ -1553,6 +1569,51 @@ impl Shell {
                 .await
                 .map_err(|error| error.to_string());
             let _ = tx.send(AppEvent::ScanResults(result));
+        });
+    }
+
+    fn schedule_data_poll(&mut self) {
+        if self.data_poll_pending {
+            return;
+        }
+        let Some(host) = self.selected_host.clone() else {
+            return;
+        };
+        let interval = self
+            .auto_refresh
+            .get(&host)
+            .map(|config| {
+                if config.enabled {
+                    config.duration.max(500)
+                } else {
+                    0
+                }
+            })
+            .unwrap_or(0);
+        if interval == 0 {
+            return;
+        }
+        let fetch_lists = self.nav == PAGE_LISTS;
+        if !fetch_lists
+            && self.nav != PAGE_INPUTS
+            && self.nav != PAGE_SHORTCUT
+            && self.nav != PAGE_BLANK
+        {
+            return;
+        }
+        let port = self.selected_port();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.data_poll_pending = true;
+        self.runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(interval)).await;
+            if fetch_lists {
+                let result = core.connections.video_lists(&host, Some(port)).await;
+                let _ = tx.send(AppEvent::VideoLists { host, result });
+            } else {
+                let result = core.connections.inputs(&host, Some(port)).await;
+                let _ = tx.send(AppEvent::Inputs { host, result });
+            }
         });
     }
 
