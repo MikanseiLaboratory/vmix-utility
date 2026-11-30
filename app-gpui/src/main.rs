@@ -1934,7 +1934,6 @@ impl Shell {
     }
 
     fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let current = self.core.config.settings();
         let ip = self.settings_ip.read(cx).value().trim().to_string();
         if ip.is_empty() {
             self.error = Some(self.tr("IP address is required."));
@@ -5836,7 +5835,6 @@ impl Shell {
             })
     }
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette(cx.theme());
         let actions = div().child(
             Button::new("save-settings")
                 .primary()
