@@ -2650,7 +2650,7 @@ impl Shell {
                     .items_start()
                     .child(
                         div()
-                            .w(px(220.))
+                            .w(px(300.))
                             .h(px(520.))
                             .flex()
                             .flex_col()
@@ -2689,11 +2689,11 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-quick-picks")
-                                    .h(px(30.))
+                                    .h(px(56.))
+                                    .w_full()
                                     .flex()
-                                    .items_center()
+                                    .flex_wrap()
                                     .gap_1()
-                                    .overflow_x_scroll()
                                     .children(
                                         [
                                             ("PreviewInput", "Preview"),
@@ -2711,7 +2711,8 @@ impl Shell {
                                             let name = name.to_string();
                                             div()
                                                 .id(format!("shortcut-quick-{name}"))
-                                                .px_2()
+                                                .flex_shrink_0()
+                                                .px_1()
                                                 .py_1()
                                                 .rounded_md()
                                                 .border_1()
@@ -2812,11 +2813,11 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-specials")
-                                    .h(px(30.))
+                                    .h(px(56.))
+                                    .w_full()
                                     .flex()
-                                    .items_center()
+                                    .flex_wrap()
                                     .gap_1()
-                                    .overflow_x_scroll()
                                     .children(
                                         [
                                             ("0", self.tr("Preview")),
@@ -2833,7 +2834,8 @@ impl Shell {
                                                 self.shortcut_target_key.as_deref() == Some(value);
                                             div()
                                                 .id(format!("shortcut-special-{value}"))
-                                                .px_2()
+                                                .flex_shrink_0()
+                                                .px_1()
                                                 .py_1()
                                                 .rounded_md()
                                                 .border_1()
@@ -3938,52 +3940,49 @@ impl Shell {
                             .flex_wrap()
                             .text_xs()
                             .text_color(p.muted_fg)
-                            .child(
-                                div()
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(p.muted_bg)
-                                    .child(format!(
+                            .child(div().px_2().py_1().rounded_md().bg(p.muted_bg).child(
+                                if connected {
+                                    format!(
                                         "vMix {} / {}",
                                         if status.version.is_empty() {
-                                            "?"
+                                            "--"
                                         } else {
                                             &status.version
                                         },
                                         if status.edition.is_empty() {
-                                            "?"
+                                            "--"
                                         } else {
                                             &status.edition
                                         },
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(p.muted_bg)
-                                    .child(format!(
+                                    )
+                                } else {
+                                    "vMix -- / --".to_string()
+                                },
+                            ))
+                            .child(div().px_2().py_1().rounded_md().bg(p.muted_bg).child(
+                                if connected {
+                                    format!(
                                         "{}: {}",
                                         self.tr("Preset"),
                                         display_list_item(
-                                            status.preset.as_deref().unwrap_or("-"),
+                                            status.preset.as_deref().unwrap_or("--"),
                                             self.show_preset_paths,
                                         )
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(p.muted_bg)
-                                    .child(format!(
+                                    )
+                                } else {
+                                    format!("{}: {}", self.tr("Preset"), self.tr("Not set"))
+                                },
+                            ))
+                            .child(div().px_2().py_1().rounded_md().bg(p.muted_bg).child(
+                                if connected {
+                                    format!(
                                         "PGM {} / PVW {}",
                                         status.active_input, status.preview_input
-                                    )),
-                            ),
+                                    )
+                                } else {
+                                    "PGM -- / PVW --".to_string()
+                                },
+                            )),
                     )
             }))
             .when(self.show_scan, |this| this.child(self.render_scan_card(cx)))

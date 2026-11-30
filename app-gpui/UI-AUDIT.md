@@ -337,3 +337,11 @@ A fresh source audit found several earlier batch claims were not actually in
   horizontally with full function names.
 - Query value fields use the placeholder 値; operators are compact; suggestions
   occupy one horizontal scroll row.
+
+## Audit batch 25 (no-scroll quick rows, clearer connection card)
+
+- Shortcut quick functions/targets wrap into two visible rows instead of
+  relying on horizontal scroll; full labels remain.
+- Function pane widened to 300 px. Function name labels are not abbreviated.
+- Connection card shows 未接続, vMix --/--, プリセット未設定 and PGM/PVW --
+  when offline instead of unknown/raw values.
