@@ -8237,3 +8237,39 @@ fn main() {
             cx.activate(true);
         });
 }
+#[cfg(test)]
+mod friendly_tests {
+    use super::*;
+
+    #[test]
+    fn connection_refused_is_humanized() {
+        let i18n = I18n::load("ja");
+        let text = friendly_error_text(
+            &i18n,
+            "No connection could be made because the target machine actively refused it. (os error 10061)",
+        );
+        assert!(text.contains("vMix"));
+        assert!(!text.contains("10061"));
+        assert!(!text.contains("os error"));
+    }
+
+    #[test]
+    fn embedded_technical_text_is_hidden() {
+        let i18n = I18n::load("ja");
+        let text = friendly_error_text(
+            &i18n,
+            "送信に失敗しました: error sending request for url (http://127.0.0.1:8088/api)",
+        );
+        assert!(text.contains("送信に失敗しました"));
+        assert!(!text.contains("error sending"));
+        assert!(!text.contains("127.0.0.1"));
+    }
+
+    #[test]
+    fn list_item_uses_basename_unless_full_path_requested() {
+        let full = r"C:\Users\Flowing\Pictures\green.jpg";
+        assert_eq!(display_list_item(full, false), "green.jpg");
+        assert_eq!(display_list_item(full, true), full);
+        assert_eq!(display_list_item("clips/a.mp4", false), "a.mp4");
+    }
+}

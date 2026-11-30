@@ -307,3 +307,8 @@ A fresh source audit found several earlier batch claims were not actually in
 
 - Shell and secondary windows share one friendly-error formatter.
 - Embedded technical text after a colon is hidden by default with a Details hint.
+
+## Audit batch 22 (regression tests)
+
+- Added tests that connection-refused and embedded request errors hide raw
+  technical text, and that list labels use basenames unless full paths are on.
