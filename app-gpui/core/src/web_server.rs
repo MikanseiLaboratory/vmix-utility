@@ -10,14 +10,14 @@ use crate::network_scanner::get_network_interfaces;
 use crate::server_log;
 use crate::types::{AutoRefreshConfig, HttpServerStatus, StatusFlags};
 use axum::{
+    Router,
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
         Query, State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
     },
     http::StatusCode,
     response::{Html, IntoResponse, Response},
     routing::get,
-    Router,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -540,7 +540,8 @@ async fn poll_host(context: ServerContext, host: String) {
         };
 
         match context.cache.refresh(&client).await {
-            Ok(state) => {                let snapshot = build_snapshot(&host, &state);
+            Ok(state) => {
+                let snapshot = build_snapshot(&host, &state);
                 match serde_json::to_string(&snapshot) {
                     Ok(json) => {
                         let json = Arc::new(json);
@@ -652,12 +653,7 @@ fn build_snapshot_state(vmix: &vmix_rs::models::Vmix) -> SnapshotState {
             fullscreen: vmix.fullscreen,
             fade_to_black: vmix.fade_to_black,
         },
-        inputs: vmix
-            .inputs
-            .input
-            .iter()
-            .map(build_snapshot_input)
-            .collect(),
+        inputs: vmix.inputs.input.iter().map(build_snapshot_input).collect(),
     }
 }
 
@@ -720,9 +716,15 @@ mod tests {
     #[test]
     fn urls_start_with_loopback() {
         let urls = build_urls(8089, "0.0.0.0");
-        assert_eq!(urls.first().map(String::as_str), Some("http://127.0.0.1:8089"));
+        assert_eq!(
+            urls.first().map(String::as_str),
+            Some("http://127.0.0.1:8089")
+        );
         assert!(urls.iter().all(|url| url.contains(":8089")));
-        assert!(urls.iter().all(|url| !url.contains("127.0.0.1:8089") || url == "http://127.0.0.1:8089"));
+        assert!(
+            urls.iter()
+                .all(|url| !url.contains("127.0.0.1:8089") || url == "http://127.0.0.1:8089")
+        );
     }
 
     #[test]
@@ -798,6 +800,9 @@ mod tests {
         assert_eq!(json["state"]["status"]["playList"], false);
         assert_eq!(json["state"]["inputs"][0]["shortTitle"], "Cam 1");
         assert_eq!(json["state"]["inputs"][0]["meterF1"], 0.5);
-        assert_eq!(json["state"]["inputs"][0]["overlays"][0]["position"]["zoomX"], 1.0);
+        assert_eq!(
+            json["state"]["inputs"][0]["overlays"][0]["position"]["zoomX"],
+            1.0
+        );
     }
 }

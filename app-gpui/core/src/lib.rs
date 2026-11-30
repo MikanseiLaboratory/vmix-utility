@@ -36,8 +36,8 @@ pub mod service;
 pub mod types;
 pub mod updater;
 pub mod vmix;
-pub mod web_server;
 pub mod vmix_cache;
+pub mod web_server;
 
 pub use config::ConfigStore;
 pub use service::Core;

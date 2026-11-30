@@ -9,22 +9,22 @@
 
 use crate::AppEvent;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::{mpsc, OnceLock};
+use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
-use windows::core::w;
 use windows::Win32::Foundation::{GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NOTIFYICONDATAW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, PostMessageW, PostQuitMessage,
-    RegisterClassW, SetForegroundWindow, TrackPopupMenu, TranslateMessage, IDI_APPLICATION,
-    MF_SEPARATOR, MF_STRING, MSG, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetCursorPos, GetMessageW, IDI_APPLICATION, LoadIconW, MF_SEPARATOR, MF_STRING, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, TPM_RIGHTBUTTON,
+    TrackPopupMenu, TranslateMessage, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
     WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
 };
+use windows::core::w;
 
 const WM_TRAY: u32 = WM_APP + 1;
 const ID_SHOW: usize = 1001;
@@ -59,44 +59,38 @@ unsafe extern "system" fn tray_wndproc(
 ) -> LRESULT {
     unsafe {
         match message {
-        WM_TRAY => {
-            let event = (lparam.0 as u32) & 0xFFFF;
-            if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
-                let menu =
-                    windows::Win32::UI::WindowsAndMessaging::HMENU(TRAY_MENU.load(Ordering::Relaxed) as *mut _);
-                let mut point = POINT::default();
-                let _ = GetCursorPos(&mut point);
-                let _ = SetForegroundWindow(hwnd);
-                let _ = TrackPopupMenu(
-                    menu,
-                    TPM_RIGHTBUTTON,
-                    point.x,
-                    point.y,
-                    None,
-                    hwnd,
-                    None,
-                );
-                let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-            } else if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
-                send_show();
+            WM_TRAY => {
+                let event = (lparam.0 as u32) & 0xFFFF;
+                if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
+                    let menu = windows::Win32::UI::WindowsAndMessaging::HMENU(
+                        TRAY_MENU.load(Ordering::Relaxed) as *mut _,
+                    );
+                    let mut point = POINT::default();
+                    let _ = GetCursorPos(&mut point);
+                    let _ = SetForegroundWindow(hwnd);
+                    let _ =
+                        TrackPopupMenu(menu, TPM_RIGHTBUTTON, point.x, point.y, None, hwnd, None);
+                    let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
+                } else if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
+                    send_show();
+                }
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_COMMAND => {
-            let id = (wparam.0 & 0xFFFF) as usize;
-            if id == ID_SHOW {
-                send_show();
-            } else if id == ID_QUIT {
-                send_quit();
+            WM_COMMAND => {
+                let id = (wparam.0 & 0xFFFF) as usize;
+                if id == ID_SHOW {
+                    send_show();
+                } else if id == ID_QUIT {
+                    send_quit();
+                    PostQuitMessage(0);
+                }
+                LRESULT(0)
+            }
+            WM_DESTROY => {
                 PostQuitMessage(0);
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_DESTROY => {
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, message, wparam, lparam),
+            _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }
     }
 }
@@ -188,7 +182,10 @@ fn run_tray(ready: mpsc::SyncSender<bool>) {
         copy_wide(&mut data.szTip, "vmix-utility v3");
 
         if !Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
-            eprintln!("tray: Shell_NotifyIconW(NIM_ADD) failed: {:?}", GetLastError());
+            eprintln!(
+                "tray: Shell_NotifyIconW(NIM_ADD) failed: {:?}",
+                GetLastError()
+            );
             let _ = DestroyWindow(hwnd);
             let _ = ready.send(false);
             return;
@@ -203,10 +200,7 @@ fn run_tray(ready: mpsc::SyncSender<bool>) {
             DispatchMessageW(&message);
         }
 
-        let _ = Shell_NotifyIconW(
-            windows::Win32::UI::Shell::NIM_DELETE,
-            &data,
-        );
+        let _ = Shell_NotifyIconW(windows::Win32::UI::Shell::NIM_DELETE, &data);
     }
 }
 

@@ -10,7 +10,7 @@ use crate::types::{
     VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
     VmixVideoListItem,
 };
-use crate::vmix_cache::{VmixStateCache, CACHE_TTL};
+use crate::vmix_cache::{CACHE_TTL, VmixStateCache};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -42,7 +42,10 @@ impl ConnectionManager {
         {
             let mut clients = manager.clients.lock().unwrap_or_else(|e| e.into_inner());
             let mut labels = manager.labels.lock().unwrap_or_else(|e| e.into_inner());
-            let mut refresh = manager.auto_refresh.lock().unwrap_or_else(|e| e.into_inner());
+            let mut refresh = manager
+                .auto_refresh
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             for connection in &config.connections {
                 clients.push(VmixClientWrapper::new(&connection.host, connection.port));
                 labels.insert(connection.host.clone(), connection.label.clone());
@@ -171,13 +174,16 @@ impl ConnectionManager {
         let port = port.unwrap_or(8088);
         crate::app_log!(info, "Connecting to vMix at {}:{}", host, port);
         let client = VmixClientWrapper::new(host, port);
-        client
-            .get_status()
-            .await
-            .map_err(|error| {
-                crate::app_log!(error, "Failed to connect to vMix at {}:{}: {}", host, port, error);
-                error.to_string()
-            })?;
+        client.get_status().await.map_err(|error| {
+            crate::app_log!(
+                error,
+                "Failed to connect to vMix at {}:{}: {}",
+                host,
+                port,
+                error
+            );
+            error.to_string()
+        })?;
         crate::app_log!(info, "Connected to vMix at {}:{}", host, port);
 
         {
@@ -255,7 +261,10 @@ impl ConnectionManager {
             let labels = labels.clone();
             async move {
                 let host = client.host().to_string();
-                let label = labels.get(&host).cloned().unwrap_or_else(|| format!("{host} (HTTP)"));
+                let label = labels
+                    .get(&host)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{host} (HTTP)"));
                 let port = client.port();
                 let result = tokio::time::timeout(STATUS_TIMEOUT, async {
                     let status = client.get_status().await.unwrap_or(false);
@@ -265,7 +274,14 @@ impl ConnectionManager {
                         Ok(vmix) => (vmix.version, vmix.edition, vmix.preset),
                         Err(_) => ("Unknown".to_string(), "Unknown".to_string(), None),
                     };
-                    (status, active_input, preview_input, version, edition, preset)
+                    (
+                        status,
+                        active_input,
+                        preview_input,
+                        version,
+                        edition,
+                        preset,
+                    )
                 })
                 .await;
 
@@ -310,7 +326,10 @@ impl ConnectionManager {
     pub async fn status(&self, host: &str, port: Option<u16>) -> Result<VmixConnection, String> {
         let client = self.client_or_new(host, port);
         let port = client.port();
-        let status = client.get_status().await.map_err(|error| error.to_string())?;
+        let status = client
+            .get_status()
+            .await
+            .map_err(|error| error.to_string())?;
         let active_input = client.get_active_input().await.unwrap_or(0);
         let preview_input = client.get_preview_input().await.unwrap_or(0);
         let (version, edition, preset) = match client.get_vmix_data().await {

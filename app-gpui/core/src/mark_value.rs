@@ -17,7 +17,9 @@ pub fn millis_to_frame(millis: i64, frame_rate: f64) -> i64 {
     if !frame_rate.is_finite() || frame_rate <= 0.0 {
         return 0;
     }
-    ((millis.max(0) as f64 * frame_rate) / 1000.0).round().max(0.0) as i64
+    ((millis.max(0) as f64 * frame_rate) / 1000.0)
+        .round()
+        .max(0.0) as i64
 }
 
 pub fn clamp_frame(frame: i64, duration_ms: i64, frame_rate: f64) -> i64 {

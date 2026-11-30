@@ -135,9 +135,9 @@ impl<'de> Deserialize<'de> for AutoRefreshConfig {
             enabled: bool,
             duration: u64,
         }
-        
+
         let helper = AutoRefreshConfigHelper::deserialize(deserializer)?;
-        
+
         // Migration: If duration is less than 100, assume it's in seconds (old format)
         // and convert to milliseconds. Otherwise, assume it's already in milliseconds.
         let duration_ms = if helper.duration < 100 {
@@ -147,10 +147,10 @@ impl<'de> Deserialize<'de> for AutoRefreshConfig {
             // New format: already in milliseconds
             helper.duration
         };
-        
+
         // Clamp to valid range: 50ms to 10000ms
         let duration_ms = duration_ms.max(50).min(10000);
-        
+
         Ok(AutoRefreshConfig {
             enabled: helper.enabled,
             duration: duration_ms,
@@ -316,15 +316,15 @@ impl Default for LoggingConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DonationPromptConfig {
-    pub last_shown: Option<String>,       // RFC3339 timestamp
-    pub permanently_dismissed: bool,       // "今後表示しない" flag
+    pub last_shown: Option<String>,  // RFC3339 timestamp
+    pub permanently_dismissed: bool, // "今後表示しない" flag
 }
 
 impl Default for DonationPromptConfig {
     fn default() -> Self {
         Self {
             last_shown: None,
-            permanently_dismissed: false
+            permanently_dismissed: false,
         }
     }
 }

@@ -30,8 +30,13 @@ impl ConfigStore {
 
         match (&path, loaded.is_some()) {
             (Some(path), true) => crate::app_log!(info, "Loaded config from {}", path.display()),
-            (Some(path), false) => crate::app_log!(info, "Created default config at {}", path.display()),
-            (None, _) => crate::app_log!(warn, "Config directory is not available; using in-memory defaults"),
+            (Some(path), false) => {
+                crate::app_log!(info, "Created default config at {}", path.display())
+            }
+            (None, _) => crate::app_log!(
+                warn,
+                "Config directory is not available; using in-memory defaults"
+            ),
         }
 
         let store = Self {
@@ -66,17 +71,26 @@ impl ConfigStore {
     }
 
     pub fn settings(&self) -> AppSettings {
-        let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.app_settings.clone().unwrap_or_default()
     }
 
     pub fn logging_config(&self) -> LoggingConfig {
-        let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.logging_config.clone().unwrap_or_default()
     }
 
     pub fn donation_prompt(&self) -> DonationPromptConfig {
-        let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.donation_prompt.clone().unwrap_or_default()
     }
 
@@ -91,7 +105,8 @@ impl ConfigStore {
         };
         match chrono::DateTime::parse_from_rfc3339(last_shown) {
             Ok(last_shown) => {
-                let elapsed = chrono::Utc::now().signed_duration_since(last_shown.with_timezone(&chrono::Utc));
+                let elapsed = chrono::Utc::now()
+                    .signed_duration_since(last_shown.with_timezone(&chrono::Utc));
                 elapsed >= chrono::Duration::days(30)
             }
             Err(_) => true,
@@ -110,12 +125,18 @@ impl ConfigStore {
     }
 
     pub fn connections(&self) -> Vec<ConnectionConfig> {
-        let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.connections.clone()
     }
 
     pub fn replace_connections(&self, connections: Vec<ConnectionConfig>) {
-        let mut config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.connections = connections;
         if config.app_settings.is_none() {
             config.app_settings = Some(AppSettings::default());
@@ -129,17 +150,26 @@ impl ConfigStore {
     }
 
     pub fn set_settings(&self, settings: AppSettings) {
-        let mut config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.app_settings = Some(settings);
     }
 
     pub fn set_logging_config(&self, logging: LoggingConfig) {
-        let mut config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.logging_config = Some(logging);
     }
 
     pub fn set_donation_prompt(&self, prompt: DonationPromptConfig) {
-        let mut config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         config.donation_prompt = Some(prompt);
     }
 
@@ -152,7 +182,10 @@ impl ConfigStore {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let config = self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let config = self
+            .config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let json = serde_json::to_string_pretty(&*config).map_err(|error| error.to_string())?;
         std::fs::write(path, json).map_err(|error| error.to_string())?;
         Ok(path.clone())

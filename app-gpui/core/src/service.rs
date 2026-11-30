@@ -4,12 +4,12 @@
 //! saved connection list in sync after connect/disconnect, matching v2.
 
 use crate::config::ConfigStore;
-use crate::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_FRAME_RATE};
+use crate::mark_value::{NOMINAL_FRAME_RATE, clamp_frame, frame_to_millis, millis_to_frame};
 use crate::types::{AppSettings, AutoRefreshConfig, VmixConnection};
 use crate::vmix::ConnectionManager;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 pub struct Core {
     pub config: Arc<ConfigStore>,
@@ -22,7 +22,11 @@ impl Core {
         let config = Arc::new(ConfigStore::load());
         let connections = ConnectionManager::from_config(&config.config());
         let server = Arc::new(Mutex::new(crate::web_server::WebServerRuntime::default()));
-        Arc::new(Self { config, connections, server })
+        Arc::new(Self {
+            config,
+            connections,
+            server,
+        })
     }
 
     pub fn http_server_status(&self) -> crate::types::HttpServerStatus {
@@ -52,7 +56,8 @@ impl Core {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        self.config.replace_connections(self.connections.to_configs());
+        self.config
+            .replace_connections(self.connections.to_configs());
         self.config.save().map(|_| ())
     }
 
@@ -82,11 +87,7 @@ impl Core {
         self.save()
     }
 
-    pub fn set_auto_refresh(
-        &self,
-        host: &str,
-        config: AutoRefreshConfig,
-    ) -> Result<(), String> {
+    pub fn set_auto_refresh(&self, host: &str, config: AutoRefreshConfig) -> Result<(), String> {
         self.connections.set_auto_refresh(host, config);
         self.save()
     }
@@ -200,7 +201,11 @@ impl Core {
         kind: &str,
         frame_rate: f64,
     ) -> Result<MarkResult, String> {
-        let rate = if frame_rate > 0.0 { frame_rate } else { NOMINAL_FRAME_RATE };
+        let rate = if frame_rate > 0.0 {
+            frame_rate
+        } else {
+            NOMINAL_FRAME_RATE
+        };
         let video = self.read_video(host, port, key).await?;
         let target_frame = clamp_frame(frame, video.duration_ms, rate);
         let target_ms = frame_to_millis(target_frame, rate);
@@ -208,9 +213,14 @@ impl Core {
         // Reset the mark being replaced so it does not clamp the seek, then
         // pause and seek. vMix snaps to the previous keyframe; read back the
         // position it actually reached before applying the mark.
-        let reset_function = if kind == "in" { "MarkResetIn" } else { "MarkResetOut" };
+        let reset_function = if kind == "in" {
+            "MarkResetIn"
+        } else {
+            "MarkResetOut"
+        };
         self.transport(host, port, key, "Pause").await?;
-        self.send_input_function(host, port, key, reset_function).await?;
+        self.send_input_function(host, port, key, reset_function)
+            .await?;
         self.seek(host, port, key, target_ms).await?;
         sleep(Duration::from_millis(180)).await;
 
@@ -220,7 +230,8 @@ impl Core {
             .map(|video| video.position_ms)
             .unwrap_or(target_ms);
         let mark_function = if kind == "in" { "MarkIn" } else { "MarkOut" };
-        self.send_input_function(host, port, key, mark_function).await?;
+        self.send_input_function(host, port, key, mark_function)
+            .await?;
 
         Ok(MarkResult {
             key: key.to_string(),

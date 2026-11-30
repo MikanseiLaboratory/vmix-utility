@@ -1,39 +1,44 @@
+use gpui_kit::assets::IconName;
+use gpui_kit::base::Selectable;
+use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::Icon;
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::base::Selectable;
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Focusable, FocusHandle, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, AnyWindowHandle, ScrollHandle, div, rgb, linear_color_stop, linear_gradient, px, size,
+    AnyWindowHandle, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, linear_color_stop, linear_gradient, px, rgb, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
-use vmix_utility_core::logging::{snapshot, LogLine};
-use vmix_utility_core::mark_value::{clamp_frame, frame_to_millis, millis_to_frame, NOMINAL_FRAME_RATE};
-use vmix_utility_core::updater::UpdateInfo;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use vmix_utility_core::Core;
+use vmix_utility_core::logging::{LogLine, snapshot};
+use vmix_utility_core::mark_value::{
+    NOMINAL_FRAME_RATE, clamp_frame, frame_to_millis, millis_to_frame,
+};
+use vmix_utility_core::network_scanner::{
+    NetworkInterface, VmixScanResult, get_network_interfaces, scan_network_for_vmix,
+};
 use vmix_utility_core::service::MarkResult;
-use vmix_utility_core::network_scanner::{get_network_interfaces, scan_network_for_vmix, NetworkInterface, VmixScanResult};
 use vmix_utility_core::types::{
     AppSettings, AutoRefreshConfig, HttpServerStatus, ThemeMode as AppThemeMode, UIDensity,
     VideoTransportInfo, VmixConnection, VmixInput, VmixRuntimeState, VmixVideoListInput,
 };
-use vmix_utility_core::Core;
-#[cfg(target_os = "windows")]
-mod tray_win;
+use vmix_utility_core::updater::UpdateInfo;
 mod design;
 mod i18n;
+#[cfg(target_os = "windows")]
+mod tray_win;
+use design::{Palette, palette};
 use i18n::I18n;
-use design::{palette, Palette};
 
 const NAV_KEYS: [&str; 10] = [
     "Connections",
@@ -79,7 +84,6 @@ const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
 const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
-
 
 const REFRESH_OPTIONS: [(u64, &str); 5] = [
     (0, "Off"),
@@ -167,10 +171,7 @@ impl ListWindow {
         runtime.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                let result = core
-                    .connections
-                    .video_lists(&host, Some(port))
-                    .await;
+                let result = core.connections.video_lists(&host, Some(port)).await;
                 if update_tx.send(result).is_err() {
                     break;
                 }
@@ -181,12 +182,12 @@ impl ListWindow {
                 let _ = this.update(cx, |this, cx| {
                     match result {
                         Ok(lists) => {
-                            if let Some(list) = lists.into_iter().find(|list| list.number == list_number) {
+                            if let Some(list) =
+                                lists.into_iter().find(|list| list.number == list_number)
+                            {
                                 this.list = list;
-                                this.selected = this
-                                    .list
-                                    .selected_index
-                                    .map(|value| value.max(0) as usize);
+                                this.selected =
+                                    this.list.selected_index.map(|value| value.max(0) as usize);
                                 this.message = None;
                             }
                         }
@@ -203,11 +204,9 @@ impl ListWindow {
 impl Render for ListWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
-        let selected_index = self.selected.or_else(|| {
-            self.list
-                .selected_index
-                .map(|value| value.max(0) as usize)
-        });
+        let selected_index = self
+            .selected
+            .or_else(|| self.list.selected_index.map(|value| value.max(0) as usize));
         div()
             .size_full()
             .flex()
@@ -363,10 +362,10 @@ impl ListsWindow {
             return;
         };
         if !enabled {
-            self.message = Some(self.i18n.tr_args(
-                "{title} is disabled",
-                &[("title", title.clone())],
-            ));
+            self.message = Some(
+                self.i18n
+                    .tr_args("{title} is disabled", &[("title", title.clone())]),
+            );
             return;
         }
         if let Some(list) = self
@@ -379,10 +378,10 @@ impl ListsWindow {
                 item.selected = other_index == index;
             }
         }
-        self.message = Some(self.i18n.tr_args(
-            "Selected {title}",
-            &[("title", title.clone())],
-        ));
+        self.message = Some(
+            self.i18n
+                .tr_args("Selected {title}", &[("title", title.clone())]),
+        );
         let core = Arc::clone(&self.core);
         let host = self.host.clone();
         let port = self.port;
@@ -510,56 +509,56 @@ impl Render for ListsWindow {
                                             .child(list.title.clone()),
                                     )
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(p.muted_fg)
-                                            .child(self.i18n.tr_args(
+                                        div().text_xs().text_color(p.muted_fg).child(
+                                            self.i18n.tr_args(
                                                 "#{number} · {count} items · selected {index}",
                                                 &[
                                                     ("number", list.number.to_string()),
                                                     ("count", list.items.len().to_string()),
-                                                    ("index", selected_index.map(|value| (value + 1).to_string()).unwrap_or_else(|| "-".to_string())),
+                                                    (
+                                                        "index",
+                                                        selected_index
+                                                            .map(|value| (value + 1).to_string())
+                                                            .unwrap_or_else(|| "-".to_string()),
+                                                    ),
                                                 ],
-                                            )),
+                                            ),
+                                        ),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1()
-                                    .children(items.iter().enumerate().map(|(item_index, item)| {
-                                        let selected = item.selected
-                                            || selected_index == Some(item_index as i32);
-                                        let enabled = item.enabled;
-                                        div()
-                                            .id(format!("lists-window-item-{list_index}-{item_index}"))
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_md()
-                                            .bg(if selected {
-                                                p.success.alpha(0.15)
-                                            } else if enabled {
-                                                p.muted_bg
-                                            } else {
-                                                p.danger.alpha(0.1)
-                                            })
-                                            .text_sm()
-                                            .text_color(if !enabled {
-                                                p.muted_fg
-                                            } else if selected {
-                                                p.success
-                                            } else {
-                                                p.text
-                                            })
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.select_item(list_number, item_index);
-                                                cx.notify();
-                                            }))
-                                            .child(format!("{}. {}", item_index + 1, item.title))
-                                    })),
-                            )
+                            .child(div().flex().flex_col().gap_1().children(
+                                items.iter().enumerate().map(|(item_index, item)| {
+                                    let selected =
+                                        item.selected || selected_index == Some(item_index as i32);
+                                    let enabled = item.enabled;
+                                    div()
+                                        .id(format!("lists-window-item-{list_index}-{item_index}"))
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(if selected {
+                                            p.success.alpha(0.15)
+                                        } else if enabled {
+                                            p.muted_bg
+                                        } else {
+                                            p.danger.alpha(0.1)
+                                        })
+                                        .text_sm()
+                                        .text_color(if !enabled {
+                                            p.muted_fg
+                                        } else if selected {
+                                            p.success
+                                        } else {
+                                            p.text
+                                        })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.select_item(list_number, item_index);
+                                            cx.notify();
+                                        }))
+                                        .child(format!("{}. {}", item_index + 1, item.title))
+                                }),
+                            ))
                     })),
             )
             .child(
@@ -702,18 +701,22 @@ impl Shell {
         let show_donation = core.config.should_show_donation_prompt();
         let add_host = cx.new(|cx| InputState::new(window, cx).placeholder("127.0.0.1"));
         let add_port = cx.new(|cx| InputState::new(window, cx).placeholder("8088"));
-        let add_label = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Label (optional)")));
+        let add_label =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Label (optional)")));
         let label_edit = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("New label")));
         let logging = core.config.logging_config();
-        let input_edit = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("New input name")));
-        let input_search = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search inputs")));
+        let input_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("New input name")));
+        let input_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search inputs")));
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Frame")));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Frame")));
-        let shortcut_search = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search functions")));
-        let shortcut_input_search = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(i18n.tr("Search inputs"))
-        });
-        let log_search = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search logs")));
+        let shortcut_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search functions")));
+        let shortcut_input_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search inputs")));
+        let log_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search logs")));
         let seek_slider = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
@@ -721,8 +724,9 @@ impl Shell {
                 .step(1.0)
                 .default_value(0.0)
         });
-        let seek_subscription = cx.subscribe(&seek_slider, |this, _emitter, event: &SliderEvent, cx| {
-            match event {
+        let seek_subscription = cx.subscribe(
+            &seek_slider,
+            |this, _emitter, event: &SliderEvent, cx| match event {
                 SliderEvent::Change(value) => {
                     this.seek_dragging = true;
                     this.seek_preview_permille = Some(value.end());
@@ -732,40 +736,35 @@ impl Shell {
                     this.seek_dragging = false;
                     let permille = value.end().clamp(0.0, 1000.0);
                     if let Some(video) = this.selected_video() {
-                        let target =
-                            (video.duration_ms as f32 * permille / 1000.0).round() as i64;
+                        let target = (video.duration_ms as f32 * permille / 1000.0).round() as i64;
                         this.seek_to_ms(target);
                     }
                     this.seek_preview_permille = None;
                     cx.notify();
                 }
-            }
-        });
-        let settings_ip = cx.new(|cx| {
-            InputState::new(window, cx).default_value(settings.default_vmix_ip.clone())
-        });
+            },
+        );
+        let settings_ip = cx
+            .new(|cx| InputState::new(window, cx).default_value(settings.default_vmix_ip.clone()));
         let settings_port = cx.new(|cx| {
             InputState::new(window, cx).default_value(settings.default_vmix_port.to_string())
         });
         let settings_http_port = cx.new(|cx| {
             InputState::new(window, cx).default_value(settings.http_server_port.to_string())
         });
-        let settings_http_bind = cx.new(|cx| {
-            InputState::new(window, cx).default_value(settings.http_server_bind.clone())
-        });
+        let settings_http_bind = cx
+            .new(|cx| InputState::new(window, cx).default_value(settings.http_server_bind.clone()));
         let blank_count = cx.new(|cx| InputState::new(window, cx).default_value("1"));
 
         let mut rx = rx;
         cx.spawn(async move |this, cx| {
             while let Some(event) = rx.recv().await {
-                let _ = this.update(cx, |this, cx| {
-                    match event {
-                        AppEvent::ShowWindow => focus_existing_window(),
-                        AppEvent::QuitApp => cx.quit(),
-                        event => {
-                            this.handle_event(event);
-                            cx.notify();
-                        }
+                let _ = this.update(cx, |this, cx| match event {
+                    AppEvent::ShowWindow => focus_existing_window(),
+                    AppEvent::QuitApp => cx.quit(),
+                    event => {
+                        this.handle_event(event);
+                        cx.notify();
                     }
                 });
             }
@@ -831,8 +830,7 @@ impl Shell {
         let update_tx = tx.clone();
         update_runtime.spawn(async move {
             tokio::time::sleep(Duration::from_millis(1500)).await;
-            let result =
-                vmix_utility_core::updater::check(env!("CARGO_PKG_VERSION")).await;
+            let result = vmix_utility_core::updater::check(env!("CARGO_PKG_VERSION")).await;
             let _ = update_tx.send(AppEvent::UpdateChecked(result));
         });
 
@@ -1029,13 +1027,13 @@ impl Shell {
                     match result {
                         Ok(inputs) => {
                             self.inputs = inputs;
-                            self.editing_inputs.retain(|key, _| {
-                                self.inputs.iter().any(|input| &input.key == key)
-                            });
+                            self.editing_inputs
+                                .retain(|key, _| self.inputs.iter().any(|input| &input.key == key));
                             if self.shortcut_target_key.as_deref().map_or(true, |key| {
                                 !self.inputs.iter().any(|input| input.key == key)
                             }) {
-                                self.shortcut_target_key = self.inputs.first().map(|input| input.key.clone());
+                                self.shortcut_target_key =
+                                    self.inputs.first().map(|input| input.key.clone());
                             }
                             self.error = None;
                         }
@@ -1046,7 +1044,8 @@ impl Shell {
             }
             AppEvent::Interfaces(interfaces) => {
                 if self.selected_interface.is_none() {
-                    self.selected_interface = interfaces.first().map(|interface| interface.name.clone());
+                    self.selected_interface =
+                        interfaces.first().map(|interface| interface.name.clone());
                 }
                 self.interfaces = interfaces;
             }
@@ -1077,18 +1076,19 @@ impl Shell {
             AppEvent::Runtime(result) => {
                 self.runtime_poll_pending = false;
                 match result {
-                Ok(runtime) => {
-                    let valid = self
-                        .selected_video_key
-                        .as_ref()
-                        .map(|key| runtime.videos.iter().any(|video| &video.key == key))
-                        .unwrap_or(false);
-                    if !valid {
-                        self.selected_video_key = runtime.videos.first().map(|video| video.key.clone());
+                    Ok(runtime) => {
+                        let valid = self
+                            .selected_video_key
+                            .as_ref()
+                            .map(|key| runtime.videos.iter().any(|video| &video.key == key))
+                            .unwrap_or(false);
+                        if !valid {
+                            self.selected_video_key =
+                                runtime.videos.first().map(|video| video.key.clone());
+                        }
+                        self.vmix_runtime = Some(runtime);
                     }
-                    self.vmix_runtime = Some(runtime);
-                }
-                Err(error) => self.error = Some(error),
+                    Err(error) => self.error = Some(error),
                 }
                 self.schedule_runtime_poll();
             }
@@ -1157,38 +1157,32 @@ impl Shell {
                     }
                 }
             }
-            AppEvent::ShortcutSent(result) => {
-                match result {
-                    Ok(()) => {
-                        self.toast = Some(self.tr("Command sent"));
-                        self.error = None;
-                    }
-                    Err(error) => {
-                        self.error = Some(self.tr_args(
-                            "Send failed: {error}",
-                            &[("error", error)],
-                        ));
-                    }
+            AppEvent::ShortcutSent(result) => match result {
+                Ok(()) => {
+                    self.toast = Some(self.tr("Command sent"));
+                    self.error = None;
                 }
-            }
+                Err(error) => {
+                    self.error = Some(self.tr_args("Send failed: {error}", &[("error", error)]));
+                }
+            },
             AppEvent::UpdateDownloaded(result) => {
                 self.update_downloading = false;
                 match result {
                     Ok(path) => {
                         if self.update_silent_install {
-                            let mut command = if path
-                                .extension()
-                                .and_then(|extension| extension.to_str())
-                                == Some("msi")
-                            {
-                                let mut command = std::process::Command::new("msiexec");
-                                command.arg("/i").arg(&path).arg("/qn");
-                                command
-                            } else {
-                                let mut command = std::process::Command::new(&path);
-                                command.arg("/S");
-                                command
-                            };
+                            let mut command =
+                                if path.extension().and_then(|extension| extension.to_str())
+                                    == Some("msi")
+                                {
+                                    let mut command = std::process::Command::new("msiexec");
+                                    command.arg("/i").arg(&path).arg("/qn");
+                                    command
+                                } else {
+                                    let mut command = std::process::Command::new(&path);
+                                    command.arg("/S");
+                                    command
+                                };
                             match command.spawn() {
                                 Ok(_) => {
                                     let _ = self.tx.send(AppEvent::QuitApp);
@@ -1216,10 +1210,9 @@ impl Shell {
                         }
                     }
                     Err(error) => {
-                        self.error = Some(self.tr_args(
-                            "Update download failed: {error}",
-                            &[("error", error)],
-                        ));
+                        self.error = Some(
+                            self.tr_args("Update download failed: {error}", &[("error", error)]),
+                        );
                     }
                 }
             }
@@ -1229,18 +1222,18 @@ impl Shell {
                     Ok(info) => {
                         if info.available {
                             self.update_status = Some(self.tr_args(
-                            "v{version} is available.",
-                            &[("version", info.latest.clone())],
-                        ));
+                                "v{version} is available.",
+                                &[("version", info.latest.clone())],
+                            ));
                             self.update_url = Some(info.url);
                             self.update_download_url = info.download_url;
                             self.update_download_checksum = info.download_checksum;
                             self.update_signature_url = info.download_signature_url;
                         } else {
                             self.update_status = Some(self.tr_args(
-                            "Latest version (v{version}).",
-                            &[("version", info.current.clone())],
-                        ));
+                                "Latest version (v{version}).",
+                                &[("version", info.current.clone())],
+                            ));
                             self.update_url = None;
                             self.update_download_url = None;
                             self.update_download_checksum = None;
@@ -1248,10 +1241,8 @@ impl Shell {
                         }
                     }
                     Err(error) => {
-                        self.update_status = Some(self.tr_args(
-                            "Check failed: {error}",
-                            &[("error", error)],
-                        ));
+                        self.update_status =
+                            Some(self.tr_args("Check failed: {error}", &[("error", error)]));
                         self.update_url = None;
                     }
                 }
@@ -1273,7 +1264,10 @@ impl Shell {
 
     fn open_list_window(&mut self, list: VmixVideoListInput, cx: &mut Context<Self>) {
         if let Some(handle) = self.list_windows.get(&list.number).copied() {
-            if cx.update_window(handle, |_, window, _| window.activate_window()).is_ok() {
+            if cx
+                .update_window(handle, |_, window, _| window.activate_window())
+                .is_ok()
+            {
                 return;
             }
             self.list_windows.remove(&list.number);
@@ -1327,7 +1321,10 @@ impl Shell {
 
     fn open_lists_window(&mut self, cx: &mut Context<Self>) {
         if let Some(handle) = self.lists_window {
-            if cx.update_window(handle, |_, window, _| window.activate_window()).is_ok() {
+            if cx
+                .update_window(handle, |_, window, _| window.activate_window())
+                .is_ok()
+            {
                 return;
             }
             self.lists_window = None;
@@ -1489,7 +1486,10 @@ impl Shell {
             match core.rename_input(&host, Some(port), &key, &name).await {
                 Ok(()) => match core.connections.inputs(&host, Some(port)).await {
                     Ok(inputs) => {
-                        let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
+                        let _ = tx.send(AppEvent::Inputs {
+                            host,
+                            result: Ok(inputs),
+                        });
                     }
                     Err(error) => {
                         let _ = tx.send(AppEvent::Error(error));
@@ -1514,7 +1514,10 @@ impl Shell {
             match core.rename_input(&host, Some(port), &key, &name).await {
                 Ok(()) => match core.connections.inputs(&host, Some(port)).await {
                     Ok(inputs) => {
-                        let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
+                        let _ = tx.send(AppEvent::Inputs {
+                            host,
+                            result: Ok(inputs),
+                        });
                     }
                     Err(error) => {
                         let _ = tx.send(AppEvent::Error(error));
@@ -1534,16 +1537,17 @@ impl Shell {
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
             match core.remove_input(&host, Some(port), &key).await {
-                Ok(()) => {
-                    match core.connections.inputs(&host, Some(port)).await {
-                        Ok(inputs) => {
-                            let _ = tx.send(AppEvent::Inputs { host, result: Ok(inputs) });
-                        }
-                        Err(error) => {
-                            let _ = tx.send(AppEvent::Error(error));
-                        }
+                Ok(()) => match core.connections.inputs(&host, Some(port)).await {
+                    Ok(inputs) => {
+                        let _ = tx.send(AppEvent::Inputs {
+                            host,
+                            result: Ok(inputs),
+                        });
                     }
-                }
+                    Err(error) => {
+                        let _ = tx.send(AppEvent::Error(error));
+                    }
+                },
                 Err(error) => {
                     let _ = tx.send(AppEvent::Error(error));
                 }
@@ -1565,13 +1569,7 @@ impl Shell {
         });
     }
 
-    fn select_video_item(
-        &mut self,
-        host: String,
-        port: u16,
-        input_number: i32,
-        item_index: i32,
-    ) {
+    fn select_video_item(&mut self, host: String, port: u16, input_number: i32, item_index: i32) {
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -1875,7 +1873,11 @@ impl Shell {
     fn save_settings(&mut self, cx: &mut Context<Self>) {
         let current = self.core.config.settings();
         let ip = self.settings_ip.read(cx).value().trim().to_string();
-        let ip = if ip.is_empty() { current.default_vmix_ip.clone() } else { ip };
+        let ip = if ip.is_empty() {
+            current.default_vmix_ip.clone()
+        } else {
+            ip
+        };
         let port = self
             .settings_port
             .read(cx)
@@ -1891,7 +1893,11 @@ impl Shell {
             .parse::<u16>()
             .unwrap_or(current.http_server_port);
         let bind = self.settings_http_bind.read(cx).value().trim().to_string();
-        let bind = if bind.is_empty() { current.http_server_bind.clone() } else { bind };
+        let bind = if bind.is_empty() {
+            current.http_server_bind.clone()
+        } else {
+            bind
+        };
 
         let settings = AppSettings {
             default_vmix_ip: ip,
@@ -2003,7 +2009,11 @@ impl Shell {
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
-            let value = if transparent { "Colour|Transparent" } else { "Colour|Black" };
+            let value = if transparent {
+                "Colour|Transparent"
+            } else {
+                "Colour|Black"
+            };
             let mut params = HashMap::new();
             params.insert("Value".to_string(), value.to_string());
             for _ in 0..count {
@@ -3379,7 +3389,6 @@ impl Shell {
                 self.tr("Manage vMix connections. Status refreshes every 750 ms."),
                 actions,
             ))
-
             .when(count == 0, |this| {
                 this.child(
                     div()
@@ -3401,7 +3410,9 @@ impl Shell {
                             div()
                                 .text_lg()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(self.tr("No connections yet. Add a vMix host to get started.")),
+                                .child(
+                                    self.tr("No connections yet. Add a vMix host to get started."),
+                                ),
                         )
                         .child(
                             div()
@@ -3431,7 +3442,8 @@ impl Shell {
                 let connected = status.status == "Connected";
                 let active = self.selected_host.as_deref() == Some(status.host.as_str());
                 let busy = self.connecting.as_deref() == Some(status.host.as_str());
-                let editing_label = self.editing_label_host.as_deref() == Some(status.host.as_str());
+                let editing_label =
+                    self.editing_label_host.as_deref() == Some(status.host.as_str());
                 let refresh = self
                     .auto_refresh
                     .get(&status.host)
@@ -3507,7 +3519,11 @@ impl Shell {
                     .rounded_xl()
                     .bg(p.glass)
                     .border_1()
-                    .border_color(if active { p.accent.alpha(0.45) } else { p.border })
+                    .border_color(if active {
+                        p.accent.alpha(0.45)
+                    } else {
+                        p.border
+                    })
                     .child(
                         div()
                             .flex()
@@ -3756,7 +3772,12 @@ impl Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .child(div().text_xs().text_color(p.muted_fg).child(self.tr("Host")))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr("Host")),
+                                    )
                                     .child(Input::new(&self.add_host)),
                             )
                             .child(
@@ -3765,7 +3786,12 @@ impl Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .child(div().text_xs().text_color(p.muted_fg).child(self.tr("Port")))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(p.muted_fg)
+                                            .child(self.tr("Port")),
+                                    )
                                     .child(Input::new(&self.add_port)),
                             ),
                     )
@@ -3826,7 +3852,12 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().text_sm().text_color(p.muted_fg).child(self.tr("Network scan")))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("Network scan")),
+                    )
                     .child(
                         div()
                             .id("scan-network")
@@ -3842,38 +3873,62 @@ impl Shell {
                                     cx.notify();
                                 }
                             }))
-                            .child(if self.scanning { self.tr("Scanning…") } else { self.tr("Scan") }),
+                            .child(if self.scanning {
+                                self.tr("Scanning…")
+                            } else {
+                                self.tr("Scan")
+                            }),
                     ),
             )
             .when(self.interfaces.is_empty(), |this| {
-                this.child(div().text_sm().text_color(p.muted_fg).child(self.tr("Loading network interfaces…")))
+                this.child(
+                    div()
+                        .text_sm()
+                        .text_color(p.muted_fg)
+                        .child(self.tr("Loading network interfaces…")),
+                )
             })
             .when(
                 self.scan_performed
                     && !self.scanning
-                    && self.scan_results.iter().filter(|result| result.is_vmix).count() == 0,
+                    && self
+                        .scan_results
+                        .iter()
+                        .filter(|result| result.is_vmix)
+                        .count()
+                        == 0,
                 |this| {
-                    this.child(div().text_sm().text_color(p.muted_fg).child(self.tr("No vMix found.")))
+                    this.child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("No vMix found.")),
+                    )
                 },
             )
-            .children(self.interfaces.iter().enumerate().map(|(index, interface)| {
-                let name = interface.name.clone();
-                let is_selected = selected.as_deref() == Some(interface.name.as_str());
-                div()
-                    .id(("interface", index))
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .bg(if is_selected { p.selection } else { p.muted_bg })
-                    .text_sm()
-                    .text_color(if is_selected { p.text } else { p.muted_fg })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.selected_interface = Some(name.clone());
-                        cx.notify();
-                    }))
-                    .child(format!("{} ({})", interface.name, interface.ip_address))
-            }))
+            .children(
+                self.interfaces
+                    .iter()
+                    .enumerate()
+                    .map(|(index, interface)| {
+                        let name = interface.name.clone();
+                        let is_selected = selected.as_deref() == Some(interface.name.as_str());
+                        div()
+                            .id(("interface", index))
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(if is_selected { p.selection } else { p.muted_bg })
+                            .text_sm()
+                            .text_color(if is_selected { p.text } else { p.muted_fg })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.selected_interface = Some(name.clone());
+                                cx.notify();
+                            }))
+                            .child(format!("{} ({})", interface.name, interface.ip_address))
+                    }),
+            )
             .children(
                 self.scan_results
                     .iter()
@@ -3994,15 +4049,9 @@ impl Shell {
                             ),
                     )
                     .child(Input::new(&self.shortcut_input_search))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.muted_fg)
-                            .child(self.tr_args(
-                                "{count} inputs",
-                                &[("count", inputs.len().to_string())],
-                            )),
-                    )
+                    .child(div().text_xs().text_color(p.muted_fg).child(
+                        self.tr_args("{count} inputs", &[("count", inputs.len().to_string())]),
+                    ))
                     .child(
                         div()
                             .id("shortcut-input-picker-list")
@@ -4191,10 +4240,9 @@ impl Shell {
                             let entries: Vec<(String, String)> = this
                                 .editing_inputs
                                 .iter()
-                                .map(|(key, state)| (
-                                    key.clone(),
-                                    state.read(cx).value().trim().to_string(),
-                                ))
+                                .map(|(key, state)| {
+                                    (key.clone(), state.read(cx).value().trim().to_string())
+                                })
                                 .filter(|(_, name)| !name.is_empty())
                                 .collect();
                             for (key, name) in entries {
@@ -4211,11 +4259,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.page_header(
-                self.nav_label(PAGE_INPUTS),
-                description,
-                actions,
-            ))
+            .child(self.page_header(self.nav_label(PAGE_INPUTS), description, actions))
             .child(
                 div()
                     .rounded_xl()
@@ -4256,16 +4300,13 @@ impl Shell {
                                         .size(px(26.))
                                         .text_color(p.muted_fg),
                                 )
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .text_color(p.muted_fg)
-                                        .child(if self.inputs.is_empty() {
-                                            self.tr("No inputs found.")
-                                        } else {
-                                            self.tr("No inputs found.")
-                                        }),
-                                ),
+                                .child(div().text_sm().text_color(p.muted_fg).child(
+                                    if self.inputs.is_empty() {
+                                        self.tr("No inputs found.")
+                                    } else {
+                                        self.tr("No inputs found.")
+                                    },
+                                )),
                         )
                     })
                     .children(filtered.iter().map(|input| {
@@ -4279,7 +4320,8 @@ impl Shell {
                         let cancel_key = key.clone();
                         let port = self.selected_port();
                         let editing = self.editing_inputs.contains_key(input.key.as_str());
-                        let deleting = self.deleting_input_key.as_deref() == Some(input.key.as_str());
+                        let deleting =
+                            self.deleting_input_key.as_deref() == Some(input.key.as_str());
                         let (state_label, state_fg) = match input.state.as_str() {
                             "Running" => (self.tr("Running"), p.success_fg),
                             "Paused" => (self.tr("Paused"), p.warning_fg),
@@ -4343,36 +4385,32 @@ impl Shell {
                                             }),
                                     )
                                     .child(
-                                        div()
-                                            .w(px(110.))
-                                            .child(
-                                                div()
-                                                    .px_2()
-                                                    .py_1()
-                                                    .rounded_md()
-                                                    .bg(p.surface_alt)
-                                                    .border_1()
-                                                    .border_color(p.border_strong)
-                                                    .text_xs()
-                                                    .text_color(p.text)
-                                                    .child(input.input_type.clone()),
-                                            ),
+                                        div().w(px(110.)).child(
+                                            div()
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_md()
+                                                .bg(p.surface_alt)
+                                                .border_1()
+                                                .border_color(p.border_strong)
+                                                .text_xs()
+                                                .text_color(p.text)
+                                                .child(input.input_type.clone()),
+                                        ),
                                     )
                                     .child(
-                                        div()
-                                            .w(px(100.))
-                                            .child(
-                                                div()
-                                                    .px_2()
-                                                    .py_1()
-                                                    .rounded_full()
-                                                    .bg(state_fg.alpha(0.12))
-                                                    .border_1()
-                                                    .border_color(state_fg.alpha(0.35))
-                                                    .text_xs()
-                                                    .text_color(state_fg)
-                                                    .child(state_label),
-                                            ),
+                                        div().w(px(100.)).child(
+                                            div()
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_full()
+                                                .bg(state_fg.alpha(0.12))
+                                                .border_1()
+                                                .border_color(state_fg.alpha(0.35))
+                                                .text_xs()
+                                                .text_color(state_fg)
+                                                .child(state_label),
+                                        ),
                                     )
                                     .child(
                                         div()
@@ -4381,80 +4419,98 @@ impl Shell {
                                             .items_center()
                                             .gap_1()
                                             .child(
-                                                Button::new(("rename-input", input.number as usize))
-                                                    .ghost()
-                                                    .icon(IconName::Pencil)
-                                                    .label(self.tr("Rename"))
-                                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                                Button::new((
+                                                    "rename-input",
+                                                    input.number as usize,
+                                                ))
+                                                .ghost()
+                                                .icon(IconName::Pencil)
+                                                .label(self.tr("Rename"))
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
                                                         let state = cx.new(|cx| {
                                                             InputState::new(window, cx)
                                                                 .default_value(rename_title.clone())
                                                         });
-                                                        this.editing_inputs.insert(rename_key.clone(), state);
-                                                        this.editing_input_key = Some(rename_key.clone());
+                                                        this.editing_inputs
+                                                            .insert(rename_key.clone(), state);
+                                                        this.editing_input_key =
+                                                            Some(rename_key.clone());
                                                         this.deleting_input_key = None;
                                                         cx.notify();
-                                                    })),
+                                                    },
+                                                )),
                                             )
                                             .child(
-                                                Button::new(("delete-input", input.number as usize))
-                                                    .danger()
-                                                    .label(if deleting {
-                                                        self.tr("Confirm")
+                                                Button::new((
+                                                    "delete-input",
+                                                    input.number as usize,
+                                                ))
+                                                .danger()
+                                                .label(if deleting {
+                                                    self.tr("Confirm")
+                                                } else {
+                                                    self.tr("Delete")
+                                                })
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    if deleting {
+                                                        this.remove_input(
+                                                            remove_host.clone(),
+                                                            port,
+                                                            remove_key.clone(),
+                                                        );
                                                     } else {
-                                                        self.tr("Delete")
-                                                    })
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        if deleting {
-                                                            this.remove_input(
-                                                                remove_host.clone(),
-                                                                port,
-                                                                remove_key.clone(),
-                                                            );
-                                                        } else {
-                                                            this.deleting_input_key = Some(remove_key.clone());
-                                                            this.editing_input_key = None;
-                                                            this.editing_inputs.remove(&remove_key);
-                                                        }
-                                                        cx.notify();
-                                                    })),
+                                                        this.deleting_input_key =
+                                                            Some(remove_key.clone());
+                                                        this.editing_input_key = None;
+                                                        this.editing_inputs.remove(&remove_key);
+                                                    }
+                                                    cx.notify();
+                                                })),
                                             ),
                                     ),
                             )
-                            .when_some(self.editing_inputs.get(&input.key).cloned(), |this, edit_state| {
-                                this.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .px_4()
-                                        .pb_3()
-                                        .child(div().w(px(300.)).child(Input::new(&edit_state)))
-                                        .child(
-                                            Button::new(("save-input", input.number as usize))
-                                                .primary()
-                                                .label(self.tr("Save name"))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    let name = edit_state
-                                                        .read(cx)
-                                                        .value()
-                                                        .trim()
-                                                        .to_string();
-                                                    if !name.is_empty() {
-                                                        this.rename_input_to(
-                                                            rename_host.clone(),
-                                                            port,
-                                                            save_key.clone(),
-                                                            name,
-                                                        );
-                                                    }
-                                                    this.editing_inputs.remove(&save_key);
-                                                    this.editing_input_key = None;
-                                                    cx.notify();
-                                                })),
-                                        )
-                                        .child(
-                                            Button::new(("cancel-input", input.number as usize))
+                            .when_some(
+                                self.editing_inputs.get(&input.key).cloned(),
+                                |this, edit_state| {
+                                    this.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .px_4()
+                                            .pb_3()
+                                            .child(div().w(px(300.)).child(Input::new(&edit_state)))
+                                            .child(
+                                                Button::new(("save-input", input.number as usize))
+                                                    .primary()
+                                                    .label(self.tr("Save name"))
+                                                    .on_click(cx.listener(
+                                                        move |this, _, _, cx| {
+                                                            let name = edit_state
+                                                                .read(cx)
+                                                                .value()
+                                                                .trim()
+                                                                .to_string();
+                                                            if !name.is_empty() {
+                                                                this.rename_input_to(
+                                                                    rename_host.clone(),
+                                                                    port,
+                                                                    save_key.clone(),
+                                                                    name,
+                                                                );
+                                                            }
+                                                            this.editing_inputs.remove(&save_key);
+                                                            this.editing_input_key = None;
+                                                            cx.notify();
+                                                        },
+                                                    )),
+                                            )
+                                            .child(
+                                                Button::new((
+                                                    "cancel-input",
+                                                    input.number as usize,
+                                                ))
                                                 .outline()
                                                 .label(self.tr("Cancel"))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -4462,9 +4518,10 @@ impl Shell {
                                                     this.editing_input_key = None;
                                                     cx.notify();
                                                 })),
-                                        ),
-                                )
-                            })
+                                            ),
+                                    )
+                                },
+                            )
                     })),
             )
     }
@@ -4591,162 +4648,164 @@ impl Shell {
                     )
                 },
             )
-            .children(self.video_lists.iter().enumerate().map(|(list_index, list)| {
-                let row_host = host.clone();
-                let popout_list = list.clone();
-                let row_port = self.selected_port();
-                let list_number = list.number;
-                let selected_index = list.selected_index;
-                let items = list.items.clone();
-                let selected_label = selected_index
-                    .map(|index| (index + 1).to_string())
-                    .unwrap_or_else(|| "-".to_string());
+            .children(
+                self.video_lists
+                    .iter()
+                    .enumerate()
+                    .map(|(list_index, list)| {
+                        let row_host = host.clone();
+                        let popout_list = list.clone();
+                        let row_port = self.selected_port();
+                        let list_number = list.number;
+                        let selected_index = list.selected_index;
+                        let items = list.items.clone();
+                        let selected_label = selected_index
+                            .map(|index| (index + 1).to_string())
+                            .unwrap_or_else(|| "-".to_string());
 
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .rounded_xl()
-                    .bg(p.glass)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(
-                                Icon::new(IconName::ListVideo)
-                                    .size(px(18.))
-                                    .text_color(p.accent),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .text_lg()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(list.title.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(p.muted_fg)
-                                            .child(self.tr_args(
-                                                "#{number} · {count} items · selected {index}",
-                                                &[
-                                                    ("number", list.number.to_string()),
-                                                    ("count", list.items.len().to_string()),
-                                                    ("index", selected_label),
-                                                ],
-                                            )),
-                                    ),
-                            )
-                            .child(
-                                Button::new(format!("popout-list-{list_index}"))
-                                    .outline()
-                                    .icon(IconName::ExternalLink)
-                                    .label(self.tr("Pop out"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.open_list_window(popout_list.clone(), cx);
-                                        cx.notify();
-                                    })),
-                            ),
-                    )
-                    .when(items.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .text_sm()
-                                .text_color(p.muted_fg)
-                                .child(self.tr("No items.")),
-                        )
-                    })
-                    .child(
                         div()
                             .flex()
                             .flex_col()
-                            .gap_1()
-                            .children(items.iter().enumerate().map(|(index, item)| {
-                                let click_host = row_host.clone();
-                                let item_index = index as i32;
-                                let selected = item.selected || selected_index == Some(item_index);
-                                let enabled = item.enabled;
-                                let item_title = item.title.clone();
+                            .gap_3()
+                            .p_4()
+                            .rounded_xl()
+                            .bg(p.glass)
+                            .border_1()
+                            .border_color(p.border)
+                            .child(
                                 div()
-                                    .id(("list-item", (list_number as usize) * 1000 + index))
-                                    .w_full()
                                     .flex()
                                     .items_center()
-                                    .gap_2()
-                                    .px_3()
-                                    .py_2()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(if selected { p.success } else { p.border })
-                                    .bg(if selected {
-                                        p.success.alpha(0.12)
-                                    } else if enabled {
-                                        p.muted_bg
-                                    } else {
-                                        p.danger.alpha(0.1)
-                                    })
-                                    .text_sm()
-                                    .text_color(if !enabled {
-                                        p.muted_fg
-                                    } else if selected {
-                                        p.success
-                                    } else {
-                                        p.text
-                                    })
-                                    .cursor_pointer()
-                                    .hover(move |style| style.bg(p.selection))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if enabled {
-                                            this.select_video_item(
-                                                click_host.clone(),
-                                                row_port,
-                                                list_number,
-                                                item_index,
-                                            );
-                                        } else {
-                                            this.error = Some(this.tr_args(
-                                                "{title} is disabled",
-                                                &[("title", item_title.clone())],
-                                            ));
-                                        }
-                                        cx.notify();
-                                    }))
+                                    .gap_3()
                                     .child(
-                                        div()
-                                            .w(px(30.))
-                                            .text_xs()
-                                            .text_color(p.muted_fg)
-                                            .child((index + 1).to_string()),
+                                        Icon::new(IconName::ListVideo)
+                                            .size(px(18.))
+                                            .text_color(p.accent),
                                     )
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(0.))
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .truncate()
-                                            .child(display_list_item(&item.title, self.show_list_paths)),
+                                            .flex()
+                                            .flex_col()
+                                            .gap_1()
+                                            .child(
+                                                div()
+                                                    .text_lg()
+                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                    .child(list.title.clone()),
+                                            )
+                                            .child(div().text_xs().text_color(p.muted_fg).child(
+                                                self.tr_args(
+                                                    "#{number} · {count} items · selected {index}",
+                                                    &[
+                                                        ("number", list.number.to_string()),
+                                                        ("count", list.items.len().to_string()),
+                                                        ("index", selected_label),
+                                                    ],
+                                                ),
+                                            )),
                                     )
-                                    .when(selected, |this| {
-                                        this.child(
-                                            Icon::new(IconName::Check)
-                                                .size(px(12.))
-                                                .text_color(p.success),
+                                    .child(
+                                        Button::new(format!("popout-list-{list_index}"))
+                                            .outline()
+                                            .icon(IconName::ExternalLink)
+                                            .label(self.tr("Pop out"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.open_list_window(popout_list.clone(), cx);
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )
+                            .when(items.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(p.muted_fg)
+                                        .child(self.tr("No items.")),
+                                )
+                            })
+                            .child(div().flex().flex_col().gap_1().children(
+                                items.iter().enumerate().map(|(index, item)| {
+                                    let click_host = row_host.clone();
+                                    let item_index = index as i32;
+                                    let selected =
+                                        item.selected || selected_index == Some(item_index);
+                                    let enabled = item.enabled;
+                                    let item_title = item.title.clone();
+                                    div()
+                                        .id(("list-item", (list_number as usize) * 1000 + index))
+                                        .w_full()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(if selected { p.success } else { p.border })
+                                        .bg(if selected {
+                                            p.success.alpha(0.12)
+                                        } else if enabled {
+                                            p.muted_bg
+                                        } else {
+                                            p.danger.alpha(0.1)
+                                        })
+                                        .text_sm()
+                                        .text_color(if !enabled {
+                                            p.muted_fg
+                                        } else if selected {
+                                            p.success
+                                        } else {
+                                            p.text
+                                        })
+                                        .cursor_pointer()
+                                        .hover(move |style| style.bg(p.selection))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if enabled {
+                                                this.select_video_item(
+                                                    click_host.clone(),
+                                                    row_port,
+                                                    list_number,
+                                                    item_index,
+                                                );
+                                            } else {
+                                                this.error = Some(this.tr_args(
+                                                    "{title} is disabled",
+                                                    &[("title", item_title.clone())],
+                                                ));
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(30.))
+                                                .text_xs()
+                                                .text_color(p.muted_fg)
+                                                .child((index + 1).to_string()),
                                         )
-                                    })
-                            })),
-                    )
-            }))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.))
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .truncate()
+                                                .child(display_list_item(
+                                                    &item.title,
+                                                    self.show_list_paths,
+                                                )),
+                                        )
+                                        .when(selected, |this| {
+                                            this.child(
+                                                Icon::new(IconName::Check)
+                                                    .size(px(12.))
+                                                    .text_color(p.success),
+                                            )
+                                        })
+                                }),
+                            ))
+                    }),
+            )
     }
     fn render_seeker(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
@@ -4757,7 +4816,8 @@ impl Shell {
                     * 1000.0;
                 let current = self.seek_slider.read(cx).value().end();
                 if (current - ratio).abs() > 0.5 {
-                    self.seek_slider.update(cx, |state, cx| state.set_value(ratio, window, cx));
+                    self.seek_slider
+                        .update(cx, |state, cx| state.set_value(ratio, window, cx));
                 }
             }
         }
@@ -4780,10 +4840,7 @@ impl Shell {
                     .bg(p.muted_bg)
                     .text_sm()
                     .text_color(p.muted_fg)
-                    .child(self.tr_args(
-                        "{count} videos",
-                        &[("count", videos.len().to_string())],
-                    )),
+                    .child(self.tr_args("{count} videos", &[("count", videos.len().to_string())])),
             )
             .child(
                 Button::new("refresh-runtime")
@@ -5256,7 +5313,9 @@ impl Shell {
             .border_color(if selected { p.accent } else { p.border })
             .bg(if selected { p.selection } else { p.muted_bg })
             .cursor_pointer()
-            .when(!selected, |this| this.hover(move |style| style.border_color(p.accent)))
+            .when(!selected, |this| {
+                this.hover(move |style| style.border_color(p.accent))
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.blank_transparent = transparent;
                 cx.notify();
@@ -5268,7 +5327,11 @@ impl Shell {
                     .rounded_md()
                     .border_1()
                     .border_color(if transparent { p.muted_fg } else { p.border })
-                    .bg(if transparent { p.background } else { rgb(0x000000).into() })
+                    .bg(if transparent {
+                        p.background
+                    } else {
+                        rgb(0x000000).into()
+                    })
                     .flex()
                     .items_center()
                     .justify_center()
@@ -5293,12 +5356,7 @@ impl Shell {
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .child(label),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.muted_fg)
-                            .child(description),
-                    ),
+                    .child(div().text_xs().text_color(p.muted_fg).child(description)),
             )
             .when(selected, |this| {
                 this.child(
@@ -5625,7 +5683,12 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Theme")))
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("Theme")),
+                            )
                             .child(self.theme_chip("Auto", AppThemeMode::Auto, cx))
                             .child(self.theme_chip("Light", AppThemeMode::Light, cx))
                             .child(self.theme_chip("Dark", AppThemeMode::Dark, cx)),
@@ -5636,7 +5699,12 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Density")))
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("Density")),
+                            )
                             .child(self.density_chip("Compact", UIDensity::Compact, cx))
                             .child(self.density_chip("Comfortable", UIDensity::Comfortable, cx))
                             .child(self.density_chip("Spacious", UIDensity::Spacious, cx)),
@@ -5647,17 +5715,20 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .text_sm()
-                            .child(div().w(px(140.)).text_color(p.muted_fg).child(self.tr("Language")))
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_color(p.muted_fg)
+                                    .child(self.tr("Language")),
+                            )
                             .child(self.language_chip("system", self.tr("System"), cx))
                             .children(self.i18n.available().into_iter().map(
                                 |(code, _, native_name)| self.language_chip(&code, native_name, cx),
                             )),
                     )
                     .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.muted_fg)
-                            .child(self.tr_args(
+                        div().text_xs().text_color(p.muted_fg).child(
+                            self.tr_args(
                                 "Add a language by placing a JSON file in {path}.",
                                 &[(
                                     "path",
@@ -5665,7 +5736,8 @@ impl Shell {
                                         .map(|path| path.display().to_string())
                                         .unwrap_or_else(|| "locales".to_string()),
                                 )],
-                            )),
+                            ),
+                        ),
                     ),
             )
             .child(
@@ -5679,7 +5751,10 @@ impl Shell {
                     .border_1()
                     .border_color(p.border)
                     .child(
-                        div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Connection defaults")),
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("Connection defaults")),
                     )
                     .child(
                         div()
@@ -5710,7 +5785,9 @@ impl Shell {
                                             .text_color(p.muted_fg)
                                             .child(self.tr("Default port")),
                                     )
-                                    .child(div().w(px(100.)).child(Input::new(&self.settings_port))),
+                                    .child(
+                                        div().w(px(100.)).child(Input::new(&self.settings_port)),
+                                    ),
                             ),
                     ),
             )
@@ -5727,13 +5804,24 @@ impl Shell {
             .bg(p.glass)
             .border_1()
             .border_color(p.border)
-            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("HTTP server / Multiviewer")))
+            .child(
+                div()
+                    .text_lg()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(self.tr("HTTP server / Multiviewer")),
+            )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("HTTP server")))
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("HTTP server")),
+                    )
                     .child(
                         Switch::new("http-enabled")
                             .checked(self.settings_http_enabled)
@@ -5742,48 +5830,55 @@ impl Shell {
                                 cx.notify();
                             })),
                     )
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(p.muted_fg)
-                            .child(if self.settings_http_enabled {
-                                self.tr("Enabled")
-                            } else {
-                                self.tr("Disabled")
-                            }),
-                    ),
+                    .child(div().text_sm().text_color(p.muted_fg).child(
+                        if self.settings_http_enabled {
+                            self.tr("Enabled")
+                        } else {
+                            self.tr("Disabled")
+                        },
+                    )),
             )
             .child(
-                div()
-                    .flex()
-                    .items_end()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(p.muted_fg)
-                                    .child(self.tr("Port / Bind")),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_2()
-                                    .child(div().w(px(100.)).child(Input::new(&self.settings_http_port)))
-                                    .child(div().w(px(220.)).child(Input::new(&self.settings_http_bind))),
-                            ),
-                    ),
+                div().flex().items_end().gap_2().child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(p.muted_fg)
+                                .child(self.tr("Port / Bind")),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(100.))
+                                        .child(Input::new(&self.settings_http_port)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(220.))
+                                        .child(Input::new(&self.settings_http_bind)),
+                                ),
+                        ),
+                ),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Multiviewer")))
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("Multiviewer")),
+                    )
                     .child(
                         Switch::new("multiview-enabled")
                             .checked(self.settings_multiview_enabled)
@@ -5812,13 +5907,24 @@ impl Shell {
             .bg(p.glass)
             .border_1()
             .border_color(p.border)
-            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(self.tr("Logging")))
+            .child(
+                div()
+                    .text_lg()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(self.tr("Logging")),
+            )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Logging")))
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("Logging")),
+                    )
                     .child(
                         Switch::new("logging-enabled")
                             .checked(self.settings_log_enabled)
@@ -5833,22 +5939,30 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Level")))
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("Level")),
+                    )
                     .children(
-                        ["error", "warn", "info", "debug", "trace"].iter().map(|level| {
-                            let selected = self.settings_log_level == *level;
-                            let level = level.to_string();
-                            let level_for_click = level.clone();
-                            Button::new(format!("settings-level-{level}"))
-                                .ghost()
-                                .toggled(selected)
-                                .selected(selected)
-                                .label(level)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.settings_log_level = level_for_click.clone();
-                                    cx.notify();
-                                }))
-                        }),
+                        ["error", "warn", "info", "debug", "trace"]
+                            .iter()
+                            .map(|level| {
+                                let selected = self.settings_log_level == *level;
+                                let level = level.to_string();
+                                let level_for_click = level.clone();
+                                Button::new(format!("settings-level-{level}"))
+                                    .ghost()
+                                    .toggled(selected)
+                                    .selected(selected)
+                                    .label(level)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.settings_log_level = level_for_click.clone();
+                                        cx.notify();
+                                    }))
+                            }),
                     ),
             )
             .child(
@@ -5856,7 +5970,13 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().w(px(160.)).text_sm().text_color(p.muted_fg).child(self.tr("Save to file")))
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("Save to file")),
+                    )
                     .child(
                         Switch::new("logging-file")
                             .checked(self.settings_log_file)
@@ -6527,7 +6647,11 @@ impl Shell {
                     .unwrap_or_else(|| status.urls[0].clone())
             }
         } else {
-            let url_host = if bind == "0.0.0.0" { "127.0.0.1" } else { &bind };
+            let url_host = if bind == "0.0.0.0" {
+                "127.0.0.1"
+            } else {
+                &bind
+            };
             format!("http://{url_host}:{}", status.port)
         };
         let query = if host.is_empty() {
@@ -6588,7 +6712,6 @@ impl Shell {
                 self.tr("Browser multiviewer for the selected vMix host."),
                 actions,
             ))
-
             .when(!status.running, |this| {
                 this.child(
                     div()
@@ -6606,7 +6729,9 @@ impl Shell {
                                 .size(px(16.))
                                 .text_color(p.warning),
                         )
-                        .child(self.tr("The HTTP server is stopped. Enable it in Settings and Save.")),
+                        .child(
+                            self.tr("The HTTP server is stopped. Enable it in Settings and Save."),
+                        ),
                 )
             })
             .child(
@@ -6692,10 +6817,7 @@ impl Shell {
                         div()
                             .text_xs()
                             .text_color(p.muted_fg)
-                            .child(format!(
-                                "HTTP :{}  /  bind {}",
-                                status.port, status.bind
-                            )),
+                            .child(format!("HTTP :{}  /  bind {}", status.port, status.bind)),
                     ),
             )
             .child(
@@ -6788,7 +6910,12 @@ impl Shell {
                                             .overflow_hidden()
                                             .whitespace_nowrap()
                                             .truncate()
-                                            .child(input.short_title.clone().unwrap_or_else(|| input.title.clone())),
+                                            .child(
+                                                input
+                                                    .short_title
+                                                    .clone()
+                                                    .unwrap_or_else(|| input.title.clone()),
+                                            ),
                                     )
                             })),
                     ),
@@ -6928,33 +7055,31 @@ impl Shell {
                                     })
                             }),
                     )
-                    .children(
-                        ["all", "app", "server"].iter().map(|source| {
-                            let selected = self.log_source_filter == *source;
-                            let source = source.to_string();
-                            let source_for_click = source.clone();
-                            div()
-                                .id(format!("log-source-{source}"))
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .border_1()
-                                .border_color(if selected { p.accent } else { p.border })
-                                .bg(if selected { p.selection } else { p.surface })
-                                .text_xs()
-                                .text_color(if selected { p.text } else { p.muted_fg })
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.log_source_filter = source_for_click.clone();
-                                    cx.notify();
-                                }))
-                                .child(if source == "all" {
-                                    self.tr("All")
-                                } else {
-                                    source.clone()
-                                })
-                        }),
-                    ),
+                    .children(["all", "app", "server"].iter().map(|source| {
+                        let selected = self.log_source_filter == *source;
+                        let source = source.to_string();
+                        let source_for_click = source.clone();
+                        div()
+                            .id(format!("log-source-{source}"))
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(if selected { p.accent } else { p.border })
+                            .bg(if selected { p.selection } else { p.surface })
+                            .text_xs()
+                            .text_color(if selected { p.text } else { p.muted_fg })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.log_source_filter = source_for_click.clone();
+                                cx.notify();
+                            }))
+                            .child(if source == "all" {
+                                self.tr("All")
+                            } else {
+                                source.clone()
+                            })
+                    })),
             )
             .child(
                 div()
@@ -7035,16 +7160,14 @@ impl Shell {
                                             .child(line.timestamp.clone()),
                                     )
                                     .child(
-                                        div()
-                                            .w(px(64.))
-                                            .child(
-                                                div()
-                                                    .px_2()
-                                                    .rounded_md()
-                                                    .bg(color.alpha(0.12))
-                                                    .text_color(color)
-                                                    .child(line.level.to_uppercase()),
-                                            ),
+                                        div().w(px(64.)).child(
+                                            div()
+                                                .px_2()
+                                                .rounded_md()
+                                                .bg(color.alpha(0.12))
+                                                .text_color(color)
+                                                .child(line.level.to_uppercase()),
+                                        ),
                                     )
                                     .child(
                                         div()
@@ -7088,17 +7211,23 @@ fn display_list_item(title: &str, full_path: bool) -> String {
     if full_path {
         title.to_string()
     } else {
-        title.rsplit([
-            char::from(92),
-            char::from(47),
-        ]).next().unwrap_or(title).to_string()
+        title
+            .rsplit([char::from(92), char::from(47)])
+            .next()
+            .unwrap_or(title)
+            .to_string()
     }
 }
 
 fn format_ms(millis: i64) -> String {
     let millis = millis.max(0);
     let seconds = millis / 1000;
-    format!("{:02}:{:02}.{:03}", seconds / 60, seconds % 60, millis % 1000)
+    format!(
+        "{:02}:{:02}.{:03}",
+        seconds / 60,
+        seconds % 60,
+        millis % 1000
+    )
 }
 
 fn render_log_line(line: &LogLine, color: gpui_kit::Hsla) -> impl IntoElement {
@@ -7238,13 +7367,12 @@ impl Render for Shell {
             .flex_col()
             .size_full()
             .bg(linear_gradient(
-                    135.0,
-                    linear_color_stop(p.background, 0.0),
-                    linear_color_stop(p.sidebar, 1.0),
-                ))
+                135.0,
+                linear_color_stop(p.background, 0.0),
+                linear_color_stop(p.sidebar, 1.0),
+            ))
             .text_color(p.text)
             .font_family("Yu Gothic UI")
-
             .child(
                 div()
                     .flex()
@@ -7296,10 +7424,9 @@ impl Render for Shell {
                                                         .child("vmix-utility"),
                                                 )
                                                 .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(p.muted_fg)
-                                                        .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
+                                                    div().text_xs().text_color(p.muted_fg).child(
+                                                        format!("v{}", env!("CARGO_PKG_VERSION")),
+                                                    ),
                                                 ),
                                         )
                                     }),
@@ -7338,13 +7465,11 @@ impl Render for Shell {
                                             .flex()
                                             .items_center()
                                             .gap_2()
-                                            .child(
-                                                div().size_2().rounded_full().bg(if connected {
-                                                    p.success
-                                                } else {
-                                                    p.danger
-                                                }),
-                                            )
+                                            .child(div().size_2().rounded_full().bg(if connected {
+                                                p.success
+                                            } else {
+                                                p.danger
+                                            }))
                                             .when(!narrow, |this| {
                                                 this.child(
                                                     div()
@@ -7359,13 +7484,9 @@ impl Render for Shell {
                                             .flex()
                                             .items_center()
                                             .gap_2()
-                                            .child(
-                                                div().size_2().rounded_full().bg(if server.running {
-                                                    p.success
-                                                } else {
-                                                    p.danger
-                                                }),
-                                            )
+                                            .child(div().size_2().rounded_full().bg(
+                                                if server.running { p.success } else { p.danger },
+                                            ))
                                             .when(!narrow, |this| {
                                                 this.child(
                                                     div()
@@ -7437,11 +7558,9 @@ impl Render for Shell {
                                                 this.nav = PAGE_MULTIVIEW;
                                                 cx.notify();
                                             }))
-                                            .child(div().size_2().rounded_full().bg(if server.running {
-                                                p.success
-                                            } else {
-                                                p.danger
-                                            }))
+                                            .child(div().size_2().rounded_full().bg(
+                                                if server.running { p.success } else { p.danger },
+                                            ))
                                             .child(
                                                 Icon::new(IconName::Monitor)
                                                     .size(px(14.))
@@ -7502,7 +7621,15 @@ impl Render for Shell {
                                     .flex_1()
                                     .min_h(px(0.))
                                     .overflow_y_scroll()
-                                    .p(if narrow { px(16.) } else { match self.core.config.settings().ui_density { UIDensity::Compact => px(16.), UIDensity::Spacious => px(32.), UIDensity::Comfortable => px(24.) } })
+                                    .p(if narrow {
+                                        px(16.)
+                                    } else {
+                                        match self.core.config.settings().ui_density {
+                                            UIDensity::Compact => px(16.),
+                                            UIDensity::Spacious => px(32.),
+                                            UIDensity::Comfortable => px(24.),
+                                        }
+                                    })
                                     .flex()
                                     .flex_col()
                                     .gap_3()
@@ -7574,18 +7701,12 @@ impl Render for Shell {
                     })
                     .child(server_label)
                     .when(!narrow, |this| {
-                        this.child(
-                            div()
-                                .flex_1()
-                                .text_right()
-                                .child(self.nav_label(self.nav)),
-                        )
+                        this.child(div().flex_1().text_right().child(self.nav_label(self.nav)))
                     }),
             )
             .when(self.show_add_connection, |this| {
                 this.child(self.render_add_connection_modal(cx))
             })
-
             .when(self.show_donation, |this| {
                 this.child(self.render_donation_modal(cx))
             })
@@ -7616,10 +7737,10 @@ impl Render for Shell {
 }
 #[cfg(target_os = "windows")]
 fn focus_existing_window() {
-    use windows::core::w;
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        FindWindowW, SW_RESTORE, SetForegroundWindow, ShowWindow,
     };
+    use windows::core::w;
 
     unsafe {
         if let Ok(window) = FindWindowW(None, w!("vmix-utility v3")) {
@@ -7634,8 +7755,8 @@ fn focus_existing_window() {}
 
 #[cfg(target_os = "windows")]
 fn hide_main_window() {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_HIDE, ShowWindow};
     use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_HIDE};
 
     unsafe {
         if let Ok(window) = FindWindowW(None, w!("vmix-utility v3")) {

@@ -81,7 +81,8 @@ pub async fn check(current: &str) -> Result<UpdateInfo, String> {
         url: release.html_url,
         download_url: installer.map(|asset| asset.browser_download_url.clone()),
         download_checksum: installer.and_then(|asset| asset.digest.clone()),
-        download_signature_url: installer.and_then(|asset| select_signature(&release.assets, asset)),
+        download_signature_url: installer
+            .and_then(|asset| select_signature(&release.assets, asset)),
     })
 }
 
@@ -110,7 +111,11 @@ fn select_installer(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
             let name = asset.name.to_lowercase();
             name.ends_with(".exe") && (name.contains("setup") || name.contains("installer"))
         })
-        .or_else(|| installers.iter().find(|asset| asset.name.to_lowercase().ends_with(".exe")))
+        .or_else(|| {
+            installers
+                .iter()
+                .find(|asset| asset.name.to_lowercase().ends_with(".exe"))
+        })
         .or_else(|| installers.first())
         .copied()
 }
@@ -185,7 +190,8 @@ pub async fn download(
         .unwrap_or("vmix-utility-update.exe")
         .to_string();
     let directory = std::env::temp_dir().join("vmix-utility-updates");
-    std::fs::create_dir_all(&directory).map_err(|error| format!("Create update directory: {error}"))?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Create update directory: {error}"))?;
     let path = directory.join(name);
     std::fs::write(&path, &bytes).map_err(|error| format!("Write update: {error}"))?;
     Ok(path)
@@ -226,7 +232,7 @@ fn version_tuple(version: &str) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{select_installer, version_tuple, ReleaseAsset};
+    use super::{ReleaseAsset, select_installer, version_tuple};
 
     #[test]
     fn parses_versions() {

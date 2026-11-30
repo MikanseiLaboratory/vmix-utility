@@ -6,7 +6,7 @@
 //! clickable elements.
 
 use gpui_kit::component::Theme;
-use gpui_kit::{rgb, Hsla};
+use gpui_kit::{Hsla, rgb};
 
 #[derive(Clone, Copy)]
 pub struct Palette {

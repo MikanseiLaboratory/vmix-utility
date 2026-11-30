@@ -144,7 +144,11 @@ impl I18n {
     }
 
     pub fn tr(&self, key: &str) -> String {
-        if let Some(locale) = self.locales.iter().find(|locale| locale.code == self.current) {
+        if let Some(locale) = self
+            .locales
+            .iter()
+            .find(|locale| locale.code == self.current)
+        {
             if let Some(value) = locale.get(key) {
                 return value.to_string();
             }
