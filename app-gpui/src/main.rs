@@ -349,7 +349,8 @@ impl Render for ListWindow {
                     .text_color(p.muted_fg)
                     .child(
                         self.message
-                            .clone()
+                            .as_deref()
+                            .map(|message| friendly_error_text(&self.i18n, message))
                             .unwrap_or_else(|| self.i18n.tr("Select an item to update vMix.")),
                     ),
             )
@@ -596,7 +597,8 @@ impl Render for ListsWindow {
                     .text_color(p.muted_fg)
                     .child(
                         self.message
-                            .clone()
+                            .as_deref()
+                            .map(|message| friendly_error_text(&self.i18n, message))
                             .unwrap_or_else(|| self.i18n.tr("Select an item to update vMix.")),
                     ),
             )
@@ -7517,6 +7519,37 @@ impl Shell {
                     .child(self.tr("This page is not implemented yet.")),
             )
     }
+}
+
+fn friendly_error_text(i18n: &I18n, raw: &str) -> String {
+    let lower = raw.to_lowercase();
+    let translated = i18n.tr(raw);
+    if translated != raw || raw.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)) {
+        return translated;
+    }
+    if lower.contains("10061")
+        || lower.contains("actively refused")
+        || lower.contains("connection refused")
+        || lower.contains("tcp connect")
+        || lower.contains("connection could be made")
+    {
+        return i18n.tr(
+            "vMix refused the connection. Check that vMix is running and the IP/port are correct.",
+        );
+    }
+    if lower.contains("timed out") || lower.contains("timeout") || lower.contains("deadline") {
+        return i18n.tr("vMix did not respond. Check the network and vMix.");
+    }
+    if lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") {
+        return i18n.tr("vMix returned an authorization error. Check the Web Controller settings.");
+    }
+    if lower.contains("404") || lower.contains("not found") {
+        return i18n.tr("Requested item was not found.");
+    }
+    if lower.contains("500") || lower.contains("502") || lower.contains("503") {
+        return i18n.tr("vMix returned a server error.");
+    }
+    i18n.tr("The operation failed. Open Details for the technical message.")
 }
 
 fn display_list_item(title: &str, full_path: bool) -> String {
