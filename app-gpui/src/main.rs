@@ -609,6 +609,8 @@ struct Shell {
     _seek_subscription: gpui_kit::Subscription,
     seek_dragging: bool,
     seek_preview_permille: Option<f32>,
+    last_mark_in: Option<i64>,
+    last_mark_out: Option<i64>,
     shortcut_defs: Vec<ShortcutDef>,
     shortcut_search: Entity<InputState>,
     selected_shortcut: Option<String>,
@@ -859,6 +861,8 @@ impl Shell {
             _seek_subscription: seek_subscription,
             seek_dragging: false,
             seek_preview_permille: None,
+            last_mark_in: None,
+            last_mark_out: None,
             shortcut_defs: load_shortcut_defs(),
             shortcut_search,
             selected_shortcut: None,
@@ -1027,6 +1031,11 @@ impl Shell {
                 match result {
                     Ok(mark) => {
                         let label = if mark.kind == "in" { "In" } else { "Out" };
+                        if mark.kind == "in" {
+                            self.last_mark_in = Some(mark.actual_ms);
+                        } else {
+                            self.last_mark_out = Some(mark.actual_ms);
+                        }
                         self.toast = Some(format!(
                             "Mark {label}: frame {} ({} ms)",
                             mark.actual_frame, mark.actual_ms
@@ -2209,12 +2218,14 @@ impl Shell {
                                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                                     .child(definition.name.clone()),
                                             )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(p.muted_fg)
-                                                    .child(definition.description.clone()),
-                                            )
+                                            .when(definition.description != definition.name, |this| {
+                                                this.child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(p.muted_fg)
+                                                        .child(definition.description.clone()),
+                                                )
+                                            })
                                     })),
                             ),
                     )
@@ -2241,12 +2252,14 @@ impl Shell {
                                                 .font_weight(gpui_kit::FontWeight::BOLD)
                                                 .child(definition.name.clone()),
                                         )
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .text_color(p.muted_fg)
-                                                .child(definition.description.clone()),
-                                        )
+                                        .when(definition.description != definition.name, |this| {
+                                            this.child(
+                                                div()
+                                                    .text_sm()
+                                                    .text_color(p.muted_fg)
+                                                    .child(definition.description.clone()),
+                                            )
+                                        })
                                         .child(
                                             div()
                                                 .text_xs()
@@ -2377,19 +2390,24 @@ impl Shell {
                                                 .items_center()
                                                 .gap_2()
                                                 .child(
-                                                    div()
-                                                        .id("open-shortcut-tally")
-                                                        .px_3()
-                                                        .py_1()
-                                                        .rounded_md()
-                                                        .bg(p.muted_bg)
-                                                        .text_color(p.text)
-                                                        .cursor_pointer()
+                                                    Button::new("send-shortcut")
+                                                        .primary()
+                                                        .icon(IconName::Send)
+                                                        .label(self.tr("Send"))
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.send_shortcut(cx);
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                                .child(
+                                                    Button::new("open-shortcut-tally")
+                                                        .outline()
+                                                        .icon(IconName::Monitor)
+                                                        .label(self.tr("Open Tally"))
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             this.open_tally(cx);
                                                             cx.notify();
-                                                        }))
-                                                        .child(self.tr("Open Tally")),
+                                                        })),
                                                 )
                                                 .child(
                                                     div()
@@ -2404,25 +2422,18 @@ impl Shell {
                                                 .items_center()
                                                 .gap_2()
                                                 .child(
-                                                    div()
-                                                        .id("toggle-shortcut-batch")
-                                                        .px_3()
-                                                        .py_1()
-                                                        .rounded_md()
-                                                        .border_1()
-                                                        .border_color(if self.shortcut_batch { p.accent } else { p.border })
-                                                        .bg(if self.shortcut_batch { p.selection } else { p.muted_bg })
-                                                        .text_color(if self.shortcut_batch { p.text } else { p.muted_fg })
-                                                        .cursor_pointer()
-                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                            this.shortcut_batch = !this.shortcut_batch;
-                                                            cx.notify();
-                                                        }))
-                                                        .child(if self.shortcut_batch {
+                                                    Button::new("toggle-shortcut-batch")
+                                                        .outline()
+                                                        .toggled(self.shortcut_batch)
+                                                        .label(if self.shortcut_batch {
                                                             self.tr("Close batch")
                                                         } else {
                                                             self.tr("Batch to inputs")
-                                                        }),
+                                                        })
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.shortcut_batch = !this.shortcut_batch;
+                                                            cx.notify();
+                                                        })),
                                                 )
                                                 .child(
                                                     div()
@@ -3364,10 +3375,12 @@ impl Shell {
                         let port = self.selected_port();
                         let editing = self.editing_input_key.as_deref() == Some(input.key.as_str());
                         let deleting = self.deleting_input_key.as_deref() == Some(input.key.as_str());
-                        let state_color = match input.state.as_str() {
-                            "Running" => p.success,
-                            "Paused" => p.warning,
-                            _ => p.muted_fg,
+                        let (state_label, state_color) = match input.state.as_str() {
+                            "Running" => (self.tr("Running"), p.success),
+                            "Paused" => (self.tr("Paused"), p.warning),
+                            "Completed" => (self.tr("Completed"), p.success),
+                            "Offline" => (self.tr("Offline"), p.danger),
+                            other => (other.to_string(), p.muted_fg),
                         };
 
                         div()
@@ -3426,7 +3439,7 @@ impl Shell {
                                                     .bg(state_color.alpha(0.12))
                                                     .text_xs()
                                                     .text_color(state_color)
-                                                    .child(input.state.clone()),
+                                                    .child(state_label),
                                             ),
                                     )
                                     .child(
@@ -3878,6 +3891,8 @@ impl Shell {
                             .hover(move |style| style.bg(p.muted_bg))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.selected_video_key = Some(key.clone());
+                                this.last_mark_in = None;
+                                this.last_mark_out = None;
                                 this.toast = None;
                                 cx.notify();
                             }))
@@ -3981,7 +3996,19 @@ impl Shell {
                                         } else {
                                             self.tr("Paused")
                                         }),
-                                ),
+                                )
+                                .when(video.muted, |this| {
+                                    this.child(
+                                        div()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(p.warning.alpha(0.14))
+                                            .text_sm()
+                                            .text_color(p.warning)
+                                            .child(self.tr("Muted")),
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -4014,6 +4041,24 @@ impl Shell {
                                         .child(self.tr_args(
                                             "frame {frame}",
                                             &[("frame", frame.to_string())],
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(p.muted_bg)
+                                        .text_xs()
+                                        .text_color(p.muted_fg)
+                                        .child(format!(
+                                            "IN {}  ·  OUT {}",
+                                            self.last_mark_in
+                                                .map(format_ms)
+                                                .unwrap_or_else(|| "—".to_string()),
+                                            self.last_mark_out
+                                                .map(format_ms)
+                                                .unwrap_or_else(|| "—".to_string()),
                                         )),
                                 ),
                         )

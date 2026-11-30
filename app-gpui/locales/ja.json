@@ -312,5 +312,11 @@
   "Live": "ライブ",
   "Space: Play/Pause · ←/→: ±1s · Shift+←/→: ±5s · I/O: Mark In/Out · R: Reset": "Space: 再生/一時停止 · ←/→: ±1秒 · Shift+←/→: ±5秒 · I/O: Mark In/Out · R: リセット",
   "Install silently after download": "ダウンロード後にサイレントインストール",
-  "The app exits and runs the verified installer silently.": "アプリを終了し、検証済みインストーラーをサイレント実行します。"
+  "The app exits and runs the verified installer silently.": "アプリを終了し、検証済みインストーラーをサイレント実行します。",
+  "Running": "再生中",
+  "Paused": "一時停止",
+  "Completed": "完了",
+  "Offline": "オフライン",
+  "Muted": "ミュート",
+  "No marks yet": "マーク未設定"
 }
