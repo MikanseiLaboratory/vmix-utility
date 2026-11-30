@@ -192,3 +192,12 @@ duplicate page error banners.
   spacious 32).
 - Secondary window titles are localized; ja.json was deduplicated (289 unique
   keys).
+## Audit batch 5 (seeker keyboard, log follow)
+
+- Seeker keyboard restored with v2 semantics: Left/Right = 1 frame,
+  Shift+Left/Right = 5 s, Space play/pause, I/O marks, R reset. The page gains
+  focus when selected from navigation.
+- Added -1f/+1f buttons; seeks clamp to duration; invalid frame input reports an
+  error.
+- Logs has a scroll handle and Follow toggle, so the view tails new lines while
+  enabled; source filter and minimum-level logic are in place.

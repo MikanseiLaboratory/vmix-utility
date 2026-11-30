@@ -607,6 +607,7 @@ struct Shell {
     scan_results: Vec<VmixScanResult>,
     vmix_runtime: Option<VmixRuntimeState>,
     runtime_poll_pending: bool,
+    seeker_focus: FocusHandle,
     data_poll_pending: bool,
     selected_video_key: Option<String>,
     seek_frame: Entity<InputState>,
@@ -882,6 +883,7 @@ impl Shell {
             scan_results: Vec::new(),
             vmix_runtime: None,
             runtime_poll_pending: false,
+            seeker_focus: cx.focus_handle().tab_stop(true),
             data_poll_pending: false,
             selected_video_key: None,
             seek_frame,
@@ -1702,6 +1704,15 @@ impl Shell {
         };
         let target = (video.position_ms + delta_ms).clamp(0, video.duration_ms.max(0));
         self.seek_to_ms(target);
+    }
+
+    fn step_frames(&mut self, delta: i64) {
+        let Some(video) = self.selected_video() else {
+            return;
+        };
+        let frame = millis_to_frame(video.position_ms, NOMINAL_FRAME_RATE);
+        let target = clamp_frame(frame + delta, video.duration_ms, NOMINAL_FRAME_RATE);
+        self.seek_to_ms(frame_to_millis(target, NOMINAL_FRAME_RATE));
     }
 
     fn seek_to_frame(&mut self, cx: &mut Context<Self>) {
@@ -4617,6 +4628,7 @@ impl Shell {
                 }
             }
         }
+        let seeker_keys = cx.entity().downgrade();
         let video = self.selected_video().cloned();
         let videos = self
             .vmix_runtime
@@ -4655,7 +4667,44 @@ impl Shell {
             .flex()
             .flex_col()
             .gap_4()
-
+            .id("seeker-page")
+            .track_focus(&self.seeker_focus)
+            .focusable()
+            .on_key_down(move |event, _window, cx| {
+                let keys = seeker_keys.clone();
+                let key = event.keystroke.key.clone();
+                let shift = event.keystroke.modifiers.shift;
+                let _ = keys.update(cx, |this, cx| {
+                    match key.as_str() {
+                        "space" => {
+                            let running = this
+                                .selected_video()
+                                .map(|video| video.state == "Running")
+                                .unwrap_or(false);
+                            this.transport(if running { "Pause" } else { "Play" });
+                        }
+                        "left" => {
+                            if shift {
+                                this.seek_relative(-5000);
+                            } else {
+                                this.step_frames(-1);
+                            }
+                        }
+                        "right" => {
+                            if shift {
+                                this.seek_relative(5000);
+                            } else {
+                                this.step_frames(1);
+                            }
+                        }
+                        "i" => this.mark_at_playhead("in"),
+                        "o" => this.mark_at_playhead("out"),
+                        "r" => this.reset_marks(),
+                        _ => {}
+                    }
+                    cx.notify();
+                });
+            })
             .child(self.page_header(
                 self.nav_label(PAGE_SEEKER),
                 self.tr("Seek, transport and set Mark In/Out on playable inputs."),
@@ -4965,6 +5014,24 @@ impl Shell {
                                 .gap_2()
                                 .flex_wrap()
                                 .child(div().w(px(100.)).child(Input::new(&self.seek_frame)))
+                                .child(
+                                    Button::new("step-prev-frame")
+                                        .outline()
+                                        .label("-1f")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.step_frames(-1);
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("step-next-frame")
+                                        .outline()
+                                        .label("+1f")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.step_frames(1);
+                                            cx.notify();
+                                        })),
+                                )
                                 .child(
                                     Button::new("seek-frame")
                                         .outline()
@@ -6938,8 +7005,11 @@ impl Shell {
             .when(narrow, |this| this.justify_center())
             .bg(if selected { p.selection } else { p.sidebar })
             .hover(move |this| this.bg(p.muted_bg))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_nav(index);
+                if index == PAGE_SEEKER {
+                    this.seeker_focus.focus(window, cx);
+                }
                 cx.notify();
             }))
             .child(
