@@ -10,7 +10,7 @@ use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowAppearance,
     WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, px, rgb, size,
 };
@@ -676,7 +676,7 @@ struct Shell {
     log_visible_limit: usize,
     show_list_paths: bool,
     show_preset_paths: bool,
-    logs_scroll: ScrollHandle,
+    logs_scroll: gpui_kit::UniformListScrollHandle,
     marking: bool,
     toast: Option<String>,
     toast_since: Option<std::time::Instant>,
@@ -1006,7 +1006,7 @@ impl Shell {
             log_visible_limit: 200,
             show_list_paths: false,
             show_preset_paths: false,
-            logs_scroll: ScrollHandle::new(),
+            logs_scroll: gpui_kit::UniformListScrollHandle::new(),
             marking: false,
             toast: None,
             toast_since: None,
@@ -2277,6 +2277,7 @@ impl Shell {
         else {
             return;
         };
+        let value_placeholder = self.tr("Value");
         self.shortcut_params = def
             .parameters
             .clone()
@@ -2284,7 +2285,8 @@ impl Shell {
             .iter()
             .filter(|key| key.as_str() != "Input")
             .map(|key| {
-                let value = cx.new(|cx| InputState::new(window, cx).placeholder(key.clone()));
+                let value =
+                    cx.new(|cx| InputState::new(window, cx).placeholder(value_placeholder.clone()));
                 ShortcutParam {
                     key: key.clone(),
                     value,
@@ -3234,9 +3236,10 @@ impl Shell {
                                                             if key.is_empty() {
                                                                 return;
                                                             }
+                                                            let placeholder = this.tr("Value");
                                                             let value = cx.new(|cx| {
                                                                 InputState::new(window, cx)
-                                                                    .placeholder(key.clone())
+                                                                    .placeholder(placeholder)
                                                             });
                                                             this.shortcut_params.push(ShortcutParam {
                                                                 key,
@@ -7412,58 +7415,63 @@ impl Shell {
                                 ),
                         )
                     })
-                    .child(
-                        div()
-                            .id("log-scroll")
-                            .h(px(470.))
-                            .track_scroll(&self.logs_scroll)
-                            .overflow_y_scroll()
-                            .flex()
-                            .flex_col()
-                            .children(lines.iter().map(|line| {
-                                let color = match line.level.to_lowercase().as_str() {
-                                    "error" => p.danger,
-                                    "warn" => p.warning,
-                                    "info" => p.accent,
-                                    "debug" | "trace" => p.muted_fg,
-                                    _ => p.text,
-                                };
-                                div()
-                                    .flex()
-                                    .items_start()
-                                    .gap_2()
-                                    .px_4()
-                                    .py_1()
-                                    .border_b_1()
-                                    .border_color(p.border)
-                                    .font_family("Consolas")
-                                    .text_xs()
-                                    .hover(move |style| style.bg(p.muted_bg))
-                                    .child(
+                    .child({
+                        let log_lines = std::sync::Arc::new(lines);
+                        gpui_kit::uniform_list(
+                            "log-scroll",
+                            log_lines.len(),
+                            move |range, _window, _cx| {
+                                range
+                                    .map(|index| {
+                                        let line = &log_lines[index];
+                                        let color = match line.level.to_lowercase().as_str() {
+                                            "error" => p.danger,
+                                            "warn" => p.warning,
+                                            "info" => p.accent,
+                                            "debug" | "trace" => p.muted_fg,
+                                            _ => p.text,
+                                        };
                                         div()
-                                            .w(px(170.))
-                                            .text_color(p.muted_fg)
-                                            .child(line.timestamp.clone()),
-                                    )
-                                    .child(
-                                        div().w(px(64.)).child(
-                                            div()
-                                                .px_2()
-                                                .rounded_md()
-                                                .bg(color.alpha(0.12))
-                                                .text_color(color)
-                                                .child(line.level.to_uppercase()),
-                                        ),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(68.))
-                                            .text_color(p.muted_fg)
-                                            .child(line.source.clone()),
-                                    )
-                                    .child(div().flex_1().child(line.message.clone()))
-                            })),
-                    ),
+                                            .flex()
+                                            .items_start()
+                                            .gap_2()
+                                            .px_4()
+                                            .py_1()
+                                            .border_b_1()
+                                            .border_color(p.border)
+                                            .font_family("Consolas")
+                                            .text_xs()
+                                            .hover(move |style| style.bg(p.muted_bg))
+                                            .child(
+                                                div()
+                                                    .w(px(170.))
+                                                    .text_color(p.muted_fg)
+                                                    .child(line.timestamp.clone()),
+                                            )
+                                            .child(
+                                                div().w(px(64.)).child(
+                                                    div()
+                                                        .px_2()
+                                                        .rounded_md()
+                                                        .bg(color.alpha(0.12))
+                                                        .text_color(color)
+                                                        .child(line.level.to_uppercase()),
+                                                ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .w(px(68.))
+                                                    .text_color(p.muted_fg)
+                                                    .child(line.source.clone()),
+                                            )
+                                            .child(div().flex_1().child(line.message.clone()))
+                                    })
+                                    .collect::<Vec<_>>()
+                            },
+                        )
+                        .h(px(470.))
+                        .track_scroll(&self.logs_scroll)
+                    }),
             )
     }
     fn render_placeholder(&self, cx: &mut Context<Self>) -> impl IntoElement {

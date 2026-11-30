@@ -329,3 +329,11 @@ A fresh source audit found several earlier batch claims were not actually in
 - Quick/special target rows are 56 px with compact labels (Prev/Cut/St1/Ov1,
   PVW/PGM/D1-D4).
 - Query operators are compact; suggestions are a single horizontal scroll row.
+
+## Audit batch 24 (virtualized logs, compact query)
+
+- Logs uses gpui uniform_list and renders only visible rows.
+- Shortcut renders 60 functions initially; quick/target rows are 30 px and scroll
+  horizontally with full function names.
+- Query value fields use the placeholder 値; operators are compact; suggestions
+  occupy one horizontal scroll row.
