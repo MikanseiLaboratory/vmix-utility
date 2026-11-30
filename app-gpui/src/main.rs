@@ -2770,6 +2770,9 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w(px(0.))
+                            .h(px(520.))
+                            .id("shortcut-builder")
+                            .overflow_y_scroll()
                             .flex()
                             .flex_col()
                             .gap_3()
@@ -3209,9 +3212,11 @@ impl Shell {
                             .when(self.selected_shortcut.is_none(), |this| {
                                 this.child(
                                     div()
+                                        .flex_1()
                                         .flex()
                                         .flex_col()
                                         .items_center()
+                                        .justify_center()
                                         .gap_2()
                                         .p_8()
                                         .rounded_xl()
@@ -6991,8 +6996,8 @@ impl Shell {
             )
             .child(
                 Button::new("toggle-log-follow")
-                    .outline()
-                    .selected(self.log_follow)
+                    .when(self.log_follow, |button| button.primary())
+                    .when(!self.log_follow, |button| button.outline())
                     .label(self.tr("Follow"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.log_follow = !this.log_follow;

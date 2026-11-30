@@ -291,5 +291,7 @@
   "Apply all ({count})": "すべて適用 ({count})",
   "Show full paths": "フルパスを表示",
   "Scan": "スキャン",
-  "Scanning…": "スキャン中…"
+  "Scanning…": "スキャン中…",
+  "All sources": "すべてのソース",
+  "App": "アプリ"
 }

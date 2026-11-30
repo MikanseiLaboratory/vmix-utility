@@ -224,3 +224,10 @@ duplicate page error banners.
 - The sidebar keeps its labels at narrow widths instead of collapsing to
   untooltipped icons.
 - Scan/Scanning/Add and Show full paths are localized; ja.json has 293 keys.
+
+## Audit batch 10 (logs labels, builder balance)
+
+- Logs source filters are labeled すべてのソース/アプリ/サーバー so they no
+  longer duplicate the level すべて. Follow uses a primary button when enabled.
+- Shortcut builder is 520 px tall with a centered empty state, matching the two
+  left panes; content scrolls inside the builder.
