@@ -5281,7 +5281,15 @@ impl Shell {
                                 )
                                 .child(self.tr(
                                     "vMix snaps to keyframes when seeking. Marks apply to the frame actually reached.",
-                                )),
+                                ))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(p.muted_fg)
+                                        .child(self.tr(
+                                            "←/→: 1 frame · Shift+←/→: 5s · Space: Play/Pause · I/O: Mark In/Out · R: Reset",
+                                        )),
+                                ),
                         )
                 )
             })
