@@ -105,3 +105,19 @@ remain visible without scrolling.
 
 Screenshots: `tmp-test/picker-final-layout.png`,
 `tmp-test/picker-focused-search.png`, `tmp-test/picker-recent.png`.
+## Three-pane Input selection (final)
+
+The modal was removed from the workflow. The Shortcut Generator is now three
+permanent panes:
+
+1. **Shortcut** search/list (220×300)
+2. **Inputs** search/list (250×520), always visible, one-click selection
+3. **Builder**: selected Input summary, query, URL, script and actions
+
+The Input pane lists number, title and full key, highlights the selected row,
+and wheel-scrolls through all inputs (verified rows 1–8 → 7–14). Clicking any
+row immediately updates the target summary and the generated URL; no Change
+button or modal is involved.
+
+Screenshots: `tmp-test/three-pane-final.png`,
+`tmp-test/three-pane-scrolled.png`.
