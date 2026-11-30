@@ -312,3 +312,12 @@ A fresh source audit found several earlier batch claims were not actually in
 
 - Added tests that connection-refused and embedded request errors hide raw
   technical text, and that list labels use basenames unless full paths are on.
+
+## Real vMix 30 QA (read-only)
+
+- Connected to vMix 30.0.0.25 with 35 inputs.
+- Input Manager listed 35 inputs with keys; List showed the 5-item VideoList;
+  Seeker showed 機銃.mp4 at 10.944 / 23.744 with frame 328; Shortcut built
+  PreviewInput URL/script for the selected input.
+- Seeker keyboard moves to the shell-level handler and the page focuses on click;
+  the hint wraps instead of clipping.

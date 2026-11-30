@@ -5130,41 +5130,9 @@ impl Shell {
             .id("seeker-page")
             .track_focus(&self.seeker_focus)
             .focusable()
-            .on_key_down(move |event, _window, cx| {
-                let keys = seeker_keys.clone();
-                let key = event.keystroke.key.clone();
-                let shift = event.keystroke.modifiers.shift;
-                let _ = keys.update(cx, |this, cx| {
-                    match key.as_str() {
-                        "space" => {
-                            let running = this
-                                .selected_video()
-                                .map(|video| video.state == "Running")
-                                .unwrap_or(false);
-                            this.transport(if running { "Pause" } else { "Play" });
-                        }
-                        "left" => {
-                            if shift {
-                                this.seek_relative(-5000);
-                            } else {
-                                this.step_frames(-1);
-                            }
-                        }
-                        "right" => {
-                            if shift {
-                                this.seek_relative(5000);
-                            } else {
-                                this.step_frames(1);
-                            }
-                        }
-                        "i" => this.mark_at_playhead("in"),
-                        "o" => this.mark_at_playhead("out"),
-                        "r" => this.reset_marks(),
-                        _ => {}
-                    }
-                    cx.notify();
-                });
-            })
+            .on_click(cx.listener(|this, _, window, cx| {
+                window.focus(&this.seeker_focus, cx);
+            }))
             .child(self.page_header(
                 self.nav_label(PAGE_SEEKER),
                 self.tr("Seek, transport and set Mark In/Out on playable inputs."),
@@ -5552,6 +5520,8 @@ impl Shell {
                                 ))
                                 .child(
                                     div()
+                                        .flex_1()
+                                        .min_w(px(0.))
                                         .text_xs()
                                         .text_color(p.muted_fg)
                                         .child(self.tr(
@@ -7660,7 +7630,10 @@ impl Shell {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_nav(index);
                 if index == PAGE_SEEKER {
-                    this.seeker_focus.focus(window, cx);
+                    let handle = this.seeker_focus.clone();
+                    cx.defer_in(window, move |_this, window, cx| {
+                        window.focus(&handle, cx);
+                    });
                 }
                 cx.notify();
             }))
@@ -7740,7 +7713,9 @@ impl Render for Shell {
             .track_focus(&self.shell_focus)
             .focusable()
             .on_key_down(move |event, _window, cx| {
-                if event.keystroke.key == "escape" {
+                let key = event.keystroke.key.clone();
+                let shift = event.keystroke.modifiers.shift;
+                if key == "escape" {
                     let keys = shell_keys.clone();
                     let _ = keys.update(cx, |this, cx| {
                         this.show_add_connection = false;
@@ -7752,7 +7727,42 @@ impl Render for Shell {
                         this.error = None;
                         cx.notify();
                     });
+                    return;
                 }
+                let keys = shell_keys.clone();
+                let _ = keys.update(cx, |this, cx| {
+                    if this.nav != PAGE_SEEKER {
+                        return;
+                    }
+                    match key.as_str() {
+                        "space" => {
+                            let running = this
+                                .selected_video()
+                                .map(|video| video.state == "Running")
+                                .unwrap_or(false);
+                            this.transport(if running { "Pause" } else { "Play" });
+                        }
+                        "left" => {
+                            if shift {
+                                this.seek_relative(-5000);
+                            } else {
+                                this.step_frames(-1);
+                            }
+                        }
+                        "right" => {
+                            if shift {
+                                this.seek_relative(5000);
+                            } else {
+                                this.step_frames(1);
+                            }
+                        }
+                        "i" => this.mark_at_playhead("in"),
+                        "o" => this.mark_at_playhead("out"),
+                        "r" => this.reset_marks(),
+                        _ => return,
+                    }
+                    cx.notify();
+                });
             })
             .relative()
             .flex()
