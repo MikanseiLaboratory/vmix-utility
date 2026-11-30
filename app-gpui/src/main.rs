@@ -593,6 +593,8 @@ struct Shell {
     editing_label_host: Option<String>,
     input_edit: Entity<InputState>,
     input_search: Entity<InputState>,
+    input_sort_key: String,
+    input_sort_asc: bool,
     editing_input_key: Option<String>,
     deleting_input_key: Option<String>,
     auto_refresh: HashMap<String, AutoRefreshConfig>,
@@ -633,6 +635,7 @@ struct Shell {
     update_silent_install: bool,
     log_search: Entity<InputState>,
     log_level_filter: String,
+    log_source_filter: String,
     marking: bool,
     toast: Option<String>,
     toast_since: Option<std::time::Instant>,
@@ -865,6 +868,8 @@ impl Shell {
             editing_label_host: None,
             input_edit,
             input_search,
+            input_sort_key: "number".to_string(),
+            input_sort_asc: true,
             editing_input_key: None,
             deleting_input_key: None,
             auto_refresh,
@@ -905,6 +910,7 @@ impl Shell {
             update_silent_install: false,
             log_search,
             log_level_filter: "all".to_string(),
+            log_source_filter: "all".to_string(),
             marking: false,
             toast: None,
             toast_since: None,
@@ -1270,7 +1276,7 @@ impl Shell {
                     cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some(format!("VideoList - {title}").into()),
+                    title: Some(format!("{} - {}", self.tr("VideoList"), title).into()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -1323,7 +1329,7 @@ impl Shell {
                     cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("List Manager".into()),
+                    title: Some(self.tr("List Manager").into()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -4002,10 +4008,51 @@ impl Shell {
             )
     }
 
+    fn input_sort_header(
+        &self,
+        label: String,
+        key: &'static str,
+        width: Option<f32>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let p = palette(cx.theme());
+        let active = self.input_sort_key == key;
+        div()
+            .id(format!("input-sort-{key}"))
+            .when_some(width, |this, width| this.w(px(width)))
+            .when(width.is_none(), |this| this.flex_1())
+            .flex()
+            .items_center()
+            .gap_1()
+            .cursor_pointer()
+            .hover(move |style| style.text_color(p.text))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.input_sort_key == key {
+                    this.input_sort_asc = !this.input_sort_asc;
+                } else {
+                    this.input_sort_key = key.to_string();
+                    this.input_sort_asc = true;
+                }
+                cx.notify();
+            }))
+            .child(label)
+            .when(active, |this| {
+                this.child(
+                    Icon::new(if self.input_sort_asc {
+                        IconName::ChevronUp
+                    } else {
+                        IconName::ChevronDown
+                    })
+                    .size(px(12.))
+                    .text_color(p.muted_fg),
+                )
+            })
+    }
+
     fn render_inputs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let query = self.input_search.read(cx).value().trim().to_lowercase();
-        let filtered: Vec<&VmixInput> = self
+        let mut filtered: Vec<&VmixInput> = self
             .inputs
             .iter()
             .filter(|input| {
@@ -4075,9 +4122,9 @@ impl Shell {
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(p.muted_fg)
-                            .child(div().w(px(44.)).child("#"))
-                            .child(div().flex_1().child(self.tr("Title")))
-                            .child(div().w(px(110.)).child(self.tr("Type")))
+                            .child(self.input_sort_header("#".to_string(), "number", Some(44.), cx))
+                            .child(self.input_sort_header(self.tr("Title"), "title", None, cx))
+                            .child(self.input_sort_header(self.tr("Type"), "type", Some(110.), cx))
                             .child(div().w(px(100.)).child(self.tr("State")))
                             .child(div().w(px(170.)).child(self.tr("Actions"))),
                     )
@@ -6555,11 +6602,16 @@ impl Shell {
             .filter(|line| {
                 let level_ok = self.log_level_filter == "all"
                     || line.level.eq_ignore_ascii_case(&self.log_level_filter);
+                let source_ok = self.log_source_filter == "all"
+                    || line
+                        .source
+                        .to_lowercase()
+                        .contains(&self.log_source_filter.to_lowercase());
                 let query_ok = query.is_empty()
                     || line.message.to_lowercase().contains(&query)
                     || line.source.to_lowercase().contains(&query)
                     || line.timestamp.to_lowercase().contains(&query);
-                level_ok && query_ok
+                level_ok && source_ok && query_ok
             })
             .collect();
         let copy_text = lines
@@ -6631,10 +6683,11 @@ impl Shell {
                 div()
                     .flex()
                     .items_center()
+                    .flex_wrap()
                     .gap_2()
                     .child(div().w(px(260.)).child(Input::new(&self.log_search)))
                     .children(
-                        ["all", "error", "warn", "info", "debug"]
+                        ["all", "error", "warn", "info", "debug", "trace"]
                             .iter()
                             .map(|level| {
                                 let selected = self.log_level_filter == *level;
@@ -6661,6 +6714,33 @@ impl Shell {
                                         level.clone()
                                     })
                             }),
+                    )
+                    .children(
+                        ["all", "app", "server"].iter().map(|source| {
+                            let selected = self.log_source_filter == *source;
+                            let source = source.to_string();
+                            let source_for_click = source.clone();
+                            div()
+                                .id(format!("log-source-{source}"))
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(if selected { p.accent } else { p.border })
+                                .bg(if selected { p.selection } else { p.surface })
+                                .text_xs()
+                                .text_color(if selected { p.text } else { p.muted_fg })
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.log_source_filter = source_for_click.clone();
+                                    cx.notify();
+                                }))
+                                .child(if source == "all" {
+                                    self.tr("All")
+                                } else {
+                                    source.clone()
+                                })
+                        }),
                     ),
             )
             .child(
@@ -7194,7 +7274,7 @@ impl Render for Shell {
                                     .flex_1()
                                     .min_h(px(0.))
                                     .overflow_y_scroll()
-                                    .p(if narrow { px(16.) } else { px(24.) })
+                                    .p(if narrow { px(16.) } else { match self.core.config.settings().ui_density { UIDensity::Compact => px(16.), UIDensity::Spacious => px(32.), UIDensity::Comfortable => px(24.) } })
                                     .flex()
                                     .flex_col()
                                     .gap_3()

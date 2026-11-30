@@ -180,3 +180,15 @@ duplicate page error banners.
   Merge, Stinger1/2, OverlayInput1/2) in a horizontal scroll row.
 - Input special targets (Preview/Program/Dynamic1–4) occupy the same one-line
   row height instead of a wrapping block that pushed the search field down.
+## Audit batch 4 (sorting, parameters, logs, density, i18n)
+
+- Input Manager supports sorting by number/title/type, toggling asc/desc from
+  the column headers.
+- Shortcut parameter rows can be deleted; an Add parameter row accepts a key
+  and creates an editable query value.
+- Logs has a source filter (all/app/server) in addition to minimum-level
+  filtering.
+- Settings density now changes the page padding (compact 16 / comfortable 24 /
+  spacious 32).
+- Secondary window titles are localized; ja.json was deduplicated (289 unique
+  keys).
