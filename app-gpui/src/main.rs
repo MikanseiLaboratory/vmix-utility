@@ -7738,7 +7738,6 @@ impl Render for Shell {
             .when(self.show_donation, |this| {
                 this.child(self.render_donation_modal(cx))
             })
-
     }
 }
 #[cfg(target_os = "windows")]
