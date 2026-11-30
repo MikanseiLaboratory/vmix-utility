@@ -2684,11 +2684,10 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-quick-picks")
-                                    .h(px(30.))
+                                    .h(px(92.))
                                     .flex()
-                                    .items_center()
+                                    .flex_wrap()
                                     .gap_1()
-                                    .overflow_x_scroll()
                                     .children(
                                         [
                                             ("PreviewInput", "Preview"),
@@ -2807,11 +2806,10 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-specials")
-                                    .h(px(30.))
+                                    .h(px(92.))
                                     .flex()
-                                    .items_center()
+                                    .flex_wrap()
                                     .gap_1()
-                                    .overflow_x_scroll()
                                     .children(
                                         [
                                             ("0", self.tr("Preview")),
