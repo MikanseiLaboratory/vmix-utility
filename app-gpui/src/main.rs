@@ -615,6 +615,8 @@ struct Shell {
     shortcut_search: Entity<InputState>,
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
+    shortcut_input_search: Entity<InputState>,
+    shortcut_target_key: Option<String>,
     shortcut_batch: bool,
     update_checking: bool,
     update_downloading: bool,
@@ -690,6 +692,9 @@ impl Shell {
         let seek_frame = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Frame")));
         let mark_frame = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Frame")));
         let shortcut_search = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search functions")));
+        let shortcut_input_search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(i18n.tr("Search inputs"))
+        });
         let log_search = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search logs")));
         let seek_slider = cx.new(|_| {
             SliderState::new()
@@ -867,6 +872,8 @@ impl Shell {
             shortcut_search,
             selected_shortcut: None,
             shortcut_params: Vec::new(),
+            shortcut_input_search,
+            shortcut_target_key: None,
             shortcut_batch: false,
             update_checking: false,
             update_downloading: false,
@@ -970,6 +977,11 @@ impl Shell {
                     match result {
                         Ok(inputs) => {
                             self.inputs = inputs;
+                            if self.shortcut_target_key.as_deref().map_or(true, |key| {
+                                !self.inputs.iter().any(|input| input.key == key)
+                            }) {
+                                self.shortcut_target_key = self.inputs.first().map(|input| input.key.clone());
+                            }
                             self.error = None;
                         }
                         Err(error) => self.error = Some(error),
@@ -1915,6 +1927,7 @@ impl Shell {
             .clone()
             .unwrap_or_default()
             .iter()
+            .filter(|key| key.as_str() != "Input")
             .map(|key| {
                 let value = cx.new(|cx| InputState::new(window, cx).placeholder(key.clone()));
                 ShortcutParam {
@@ -1925,6 +1938,9 @@ impl Shell {
             })
             .collect();
         self.selected_shortcut = Some(def.name);
+        if self.shortcut_target_key.is_none() {
+            self.shortcut_target_key = self.inputs.first().map(|input| input.key.clone());
+        }
         self.toast = None;
         self.error = None;
     }
@@ -1951,7 +1967,28 @@ impl Shell {
         (host, port)
     }
 
+    fn shortcut_needs_input(&self) -> bool {
+        self.current_shortcut()
+            .and_then(|definition| definition.parameters.as_deref())
+            .map(|parameters| parameters.iter().any(|parameter| parameter == "Input"))
+            .unwrap_or(false)
+    }
+
+    fn shortcut_target(&self) -> Option<&VmixInput> {
+        let key = self.shortcut_target_key.as_deref()?;
+        self.inputs.iter().find(|input| input.key == key)
+    }
+
     fn shortcut_url(&self, cx: &Context<Self>) -> String {
+        if self.shortcut_needs_input() {
+            if let Some(key) = self.shortcut_target_key.as_deref() {
+                return self.shortcut_url_for_input(cx, key);
+            }
+        }
+        self.shortcut_url_without_input(cx)
+    }
+
+    fn shortcut_url_without_input(&self, cx: &Context<Self>) -> String {
         let Some(def) = self.current_shortcut() else {
             return String::new();
         };
@@ -2013,7 +2050,7 @@ impl Shell {
                 urlencoding::encode(&composed)
             ));
         }
-        if !has_input {
+        if !has_input && self.shortcut_needs_input() {
             url.push_str(&format!("&Input={}", urlencoding::encode(input_key)));
         }
         url
@@ -2024,6 +2061,11 @@ impl Shell {
             return String::new();
         };
         let mut script = format!("Function={}", def.name);
+        if self.shortcut_needs_input() {
+            if let Some(key) = self.shortcut_target_key.as_deref() {
+                script.push_str(&format!("&Input={key}"));
+            }
+        }
         for param in &self.shortcut_params {
             let value = param.value.read(cx).value().trim().to_string();
             if value.is_empty() {
@@ -2060,10 +2102,14 @@ impl Shell {
 
     fn open_tally(&mut self, cx: &mut Context<Self>) {
         let key = self
-            .shortcut_params
-            .iter()
-            .find(|param| param.key == "Input")
-            .map(|param| param.value.read(cx).value().trim().to_string())
+            .shortcut_target_key
+            .clone()
+            .or_else(|| {
+                self.shortcut_params
+                    .iter()
+                    .find(|param| param.key == "Input")
+                    .map(|param| param.value.read(cx).value().trim().to_string())
+            })
             .unwrap_or_default();
         if key.is_empty() {
             self.error = Some("Enter an Input key before opening Tally.".to_string());
@@ -2114,6 +2160,18 @@ impl Shell {
     fn render_shortcuts(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let query = self.shortcut_search.read(cx).value().to_lowercase();
+        let target_query = self.shortcut_input_search.read(cx).value().to_lowercase();
+        let target_inputs: Vec<&VmixInput> = self
+            .inputs
+            .iter()
+            .filter(|input| {
+                target_query.is_empty()
+                    || input.title.to_lowercase().contains(&target_query)
+                    || input.key.to_lowercase().contains(&target_query)
+                    || input.number.to_string().contains(&target_query)
+                    || input.input_type.to_lowercase().contains(&target_query)
+            })
+            .collect();
         let filtered: Vec<&ShortcutDef> = self
             .shortcut_defs
             .iter()
@@ -2232,10 +2290,20 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.))
                             .flex()
                             .flex_col()
                             .gap_3()
                             .when_some(selected_def, |this, definition| {
+                                let query_parameters = definition
+                                    .parameters
+                                    .as_deref()
+                                    .unwrap_or(&[])
+                                    .iter()
+                                    .filter(|parameter| parameter.as_str() != "Input")
+                                    .cloned()
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
                                 this.child(
                                     div()
                                         .flex()
@@ -2260,13 +2328,173 @@ impl Shell {
                                                     .child(definition.description.clone()),
                                             )
                                         })
+                                        .when(self.shortcut_needs_input(), |this| {
+                                            this.child(
+                                                div()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .gap_2()
+                                                    .p_3()
+                                                    .rounded_md()
+                                                    .bg(p.background)
+                                                    .border_1()
+                                                    .border_color(p.border)
+                                                    .child(
+                                                        div()
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_2()
+                                                            .child(
+                                                                div()
+                                                                    .text_xs()
+                                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                                    .child(self.tr("Target Input")),
+                                                            )
+                                                            .child(div().flex_1())
+                                                            .child(
+                                                                div()
+                                                                    .text_xs()
+                                                                    .text_color(p.muted_fg)
+                                                                    .child(self.tr(
+                                                                        "The selected Input key is inserted into the URL.",
+                                                                    )),
+                                                            ),
+                                                    )
+                                                    .when_some(self.shortcut_target(), |this, input| {
+                                                        this.child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_2()
+                                                                .px_2()
+                                                                .py_2()
+                                                                .rounded_md()
+                                                                .bg(p.selection)
+                                                                .child(
+                                                                    div()
+                                                                        .text_xs()
+                                                                        .text_color(p.muted_fg)
+                                                                        .child(format!("#{}", input.number)),
+                                                                )
+                                                                .child(
+                                                                    div()
+                                                                        .flex_1()
+                                                                        .min_w(px(0.))
+                                                                        .flex()
+                                                                        .flex_col()
+                                                                        .child(
+                                                                            div()
+                                                                                .text_sm()
+                                                                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                                                .overflow_hidden()
+                                                                                .whitespace_nowrap()
+                                                                                .truncate()
+                                                                                .child(input.title.clone()),
+                                                                        )
+                                                                        .child(
+                                                                            div()
+                                                                                .text_xs()
+                                                                                .font_family("Consolas")
+                                                                                .text_color(p.muted_fg)
+                                                                                .child(input.key.clone()),
+                                                                        ),
+                                                                )
+                                                        )
+                                                    })
+                                                    .child(Input::new(&self.shortcut_input_search))
+                                                    .when(target_inputs.is_empty(), |this| {
+                                                        this.child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(p.muted_fg)
+                                                                .child(self.tr("No inputs loaded.")),
+                                                        )
+                                                    })
+                                                    .child(
+                                                        div()
+                                                            .id("shortcut-target-inputs")
+                                                            .h(px(170.))
+                                                            .overflow_y_scroll()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_1()
+                                                            .children(target_inputs.iter().enumerate().map(
+                                                                |(index, input)| {
+                                                                    let key = input.key.clone();
+                                                                    let selected = self
+                                                                        .shortcut_target_key
+                                                                        .as_deref()
+                                                                        == Some(input.key.as_str());
+                                                                    div()
+                                                                        .id(("shortcut-target", index))
+                                                                        .flex()
+                                                                        .items_center()
+                                                                        .gap_2()
+                                                                        .px_2()
+                                                                        .py_1()
+                                                                        .rounded_md()
+                                                                        .bg(if selected {
+                                                                            p.selection
+                                                                        } else {
+                                                                            p.muted_bg
+                                                                        })
+                                                                        .cursor_pointer()
+                                                                        .hover(move |style| style.bg(p.muted_bg))
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.shortcut_target_key = Some(key.clone());
+                                                                            cx.notify();
+                                                                        }))
+                                                                        .child(
+                                                                            div()
+                                                                                .w(px(30.))
+                                                                                .text_xs()
+                                                                                .text_color(p.muted_fg)
+                                                                                .child(input.number.to_string()),
+                                                                        )
+                                                                        .child(
+                                                                            div()
+                                                                                .flex_1()
+                                                                                .min_w(px(0.))
+                                                                                .flex()
+                                                                                .flex_col()
+                                                                                .child(
+                                                                                    div()
+                                                                                        .text_sm()
+                                                                                        .overflow_hidden()
+                                                                                        .whitespace_nowrap()
+                                                                                        .truncate()
+                                                                                        .child(input.title.clone()),
+                                                                                )
+                                                                                .child(
+                                                                                    div()
+                                                                                        .text_xs()
+                                                                                        .font_family("Consolas")
+                                                                                        .text_color(p.muted_fg)
+                                                                                        .overflow_hidden()
+                                                                                        .whitespace_nowrap()
+                                                                                        .truncate()
+                                                                                        .child(input.key.clone()),
+                                                                                ),
+                                                                        )
+                                                                        .when(selected, |this| {
+                                                                            this.child(
+                                                                                Icon::new(IconName::Check)
+                                                                                    .size(px(12.))
+                                                                                    .text_color(p.accent),
+                                                                            )
+                                                                        })
+                                                                },
+                                                            )),
+                                                    ),
+                                            )
+                                        })
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(p.muted_fg)
                                                 .child(self.tr_args(
                                                     "Parameters: {list}",
-                                                    &[("list", definition.parameters.as_deref().unwrap_or(&[]).join(", "))],
+                                                    &[("list", if query_parameters.is_empty() { self.tr("None") } else { query_parameters })],
                                                 )),
                                         )
                                         .children(self.shortcut_params.iter().enumerate().map(
@@ -2564,6 +2792,11 @@ impl Shell {
         };
         let (host, port) = self.shortcut_endpoint();
         let mut params = HashMap::new();
+        if self.shortcut_needs_input() {
+            if let Some(key) = self.shortcut_target_key.as_deref() {
+                params.insert("Input".to_string(), key.to_string());
+            }
+        }
         for param in &self.shortcut_params {
             let value = param.value.read(cx).value().trim().to_string();
             if value.is_empty() {

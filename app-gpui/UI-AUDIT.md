@@ -51,3 +51,29 @@ audit were fixed; the remaining differences are listed below.
 - 10 pages captured at 1120×720.
 - Input table scrolls to all 35 rows (page scroll).
 - Build succeeds; core tests remain at 19 passing.
+## Shortcut workflow redesign
+
+The Shortcut Generator now follows the operator workflow instead of starting
+from the function catalog alone.
+
+1. Search and confirm a **Shortcut**.
+2. Review the **Query** fields (the `Input` parameter is owned by the target
+   selector and is no longer duplicated in the query list).
+3. Select the **Target Input**; the list shows number, title and full key, with
+   a search field.
+4. Copy the URL, copy the script, Send, Tally, or batch-generate.
+
+The selected Input key is inserted into the URL, script, Send request and Tally
+link. Verified by copying `Cut` with the first input selected:
+
+```text
+http://127.0.0.1:8088/api?Function=Cut&Input=cccb74a5-5674-4a9d-83cc-3eaf1b5161ab
+Function=Cut&Input=cccb74a5-5674-4a9d-83cc-3eaf1b5161ab
+```
+
+Screenshots: `tmp-test/workflow-final-builder.png`,
+`tmp-test/workflow-url.png`.
+
+Terminology changed from "関数" to "ショートカット", and the parameter block is
+labelled as the query. The Input name/key are visually primary in the target
+selector; the Input type badge was removed to avoid crowding long names.
