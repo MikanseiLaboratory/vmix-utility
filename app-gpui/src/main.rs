@@ -11,8 +11,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, div, linear_color_stop, linear_gradient, px, rgb, size,
+    StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowAppearance,
+    WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, px, rgb, size,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -141,7 +141,10 @@ impl ListWindow {
             return;
         };
         if !item.enabled {
-            self.message = Some(format!("{} is disabled", item.title));
+            self.message = Some(
+                self.i18n
+                    .tr_args("{title} is disabled", &[("title", item.title.clone())]),
+            );
             return;
         }
         let core = Arc::clone(&self.core);
@@ -609,6 +612,7 @@ struct Shell {
     selected_host: Option<String>,
     inputs: Vec<VmixInput>,
     connecting: Option<String>,
+    confirm_remove_host: Option<String>,
     error: Option<String>,
     add_host: Entity<InputState>,
     add_port: Entity<InputState>,
@@ -649,6 +653,7 @@ struct Shell {
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
     shortcut_input_search: Entity<InputState>,
+    shortcut_new_key: Entity<InputState>,
     shortcut_target_key: Option<String>,
     recent_shortcut_inputs: Vec<String>,
     shortcut_batch: bool,
@@ -665,6 +670,7 @@ struct Shell {
     log_source_filter: String,
     log_follow: bool,
     show_list_paths: bool,
+    show_preset_paths: bool,
     logs_scroll: ScrollHandle,
     marking: bool,
     toast: Option<String>,
@@ -677,6 +683,7 @@ struct Shell {
     settings_theme: AppThemeMode,
     settings_density: UIDensity,
     settings_locale: String,
+    settings_apply_pending: bool,
     i18n: I18n,
     show_add_connection: bool,
     show_shortcut_input_picker: bool,
@@ -738,6 +745,8 @@ impl Shell {
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search functions")));
         let shortcut_input_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search inputs")));
+        let shortcut_new_key =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Parameter key")));
         let log_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search logs")));
         let seek_slider = cx.new(|_| {
@@ -889,6 +898,7 @@ impl Shell {
             selected_host,
             inputs: Vec::new(),
             connecting: None,
+            confirm_remove_host: None,
             error: None,
             add_host,
             add_port,
@@ -929,6 +939,7 @@ impl Shell {
             selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
+            shortcut_new_key,
             shortcut_target_key: None,
             recent_shortcut_inputs: Vec::new(),
             shortcut_batch: false,
@@ -945,6 +956,7 @@ impl Shell {
             log_source_filter: "all".to_string(),
             log_follow: true,
             show_list_paths: false,
+            show_preset_paths: false,
             logs_scroll: ScrollHandle::new(),
             marking: false,
             toast: None,
@@ -957,6 +969,7 @@ impl Shell {
             settings_theme: settings.theme.clone(),
             settings_density: settings.ui_density.clone(),
             settings_locale: settings.locale.clone(),
+            settings_apply_pending: false,
             i18n,
             show_add_connection: false,
             show_shortcut_input_picker: false,
@@ -1003,6 +1016,7 @@ impl Shell {
             }
             AppEvent::Connected(result) => {
                 self.connecting = None;
+                self.confirm_remove_host = None;
                 match result {
                     Ok(connection) => {
                         self.show_add_connection = false;
@@ -1031,6 +1045,7 @@ impl Shell {
             }
             AppEvent::Disconnected(result) => {
                 self.connecting = None;
+                self.confirm_remove_host = None;
                 match result {
                     Ok(()) => {
                         if let Some(host) = self.selected_host.clone() {
@@ -1119,8 +1134,13 @@ impl Shell {
             AppEvent::ServerStatus(result) => match result {
                 Ok(status) => {
                     self.http_status = Some(status);
+                    if self.settings_apply_pending {
+                        self.settings_apply_pending = false;
+                        self.toast = Some(self.tr("Settings saved"));
+                    }
                 }
                 Err(error) => {
+                    self.settings_apply_pending = false;
                     self.error = Some(error);
                 }
             },
@@ -1338,7 +1358,10 @@ impl Shell {
                 self.list_windows.insert(list_number, handle);
             }
             Err(error) => {
-                self.error = Some(format!("Could not open VideoList window: {error}"));
+                self.error = Some(self.tr_args(
+                    "Could not open VideoList window: {error}",
+                    &[("error", error.to_string())],
+                ));
             }
         }
     }
@@ -1389,7 +1412,10 @@ impl Shell {
             },
         );
         if let Err(error) = result {
-            self.error = Some(format!("Could not open List Manager window: {error}"));
+            self.error = Some(self.tr_args(
+                "Could not open List Manager window: {error}",
+                &[("error", error.to_string())],
+            ));
         }
     }
 
@@ -1622,7 +1648,7 @@ impl Shell {
 
     fn scan_network(&mut self) {
         let Some(interface) = self.selected_interface.clone() else {
-            self.error = Some("No network interface is selected.".to_string());
+            self.error = Some(self.tr("No network interface is selected."));
             return;
         };
         self.scanning = true;
@@ -1665,6 +1691,7 @@ impl Shell {
             && self.nav != PAGE_INPUTS
             && self.nav != PAGE_SHORTCUT
             && self.nav != PAGE_BLANK
+            && self.nav != PAGE_MULTIVIEW
         {
             return;
         }
@@ -1777,6 +1804,7 @@ impl Shell {
     fn seek_to_frame(&mut self, cx: &mut Context<Self>) {
         let text = self.seek_frame.read(cx).value().trim().to_string();
         let Ok(frame) = text.parse::<i64>() else {
+            self.error = Some(self.tr("Enter a valid frame number."));
             return;
         };
         let Some(video) = self.selected_video() else {
@@ -1842,6 +1870,7 @@ impl Shell {
         }
         let text = self.mark_frame.read(cx).value().trim().to_string();
         let Ok(frame) = text.parse::<i64>() else {
+            self.error = Some(self.tr("Enter a valid frame number."));
             return;
         };
         let Some(host) = self.selected_host.clone() else {
@@ -1877,6 +1906,7 @@ impl Shell {
         let port = self.selected_port();
         self.marking = true;
         self.toast = None;
+        let reset_message = self.tr("Marks reset");
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -1885,7 +1915,7 @@ impl Shell {
                     tokio::time::sleep(Duration::from_millis(120)).await;
                     let runtime = core.connections.runtime_state(&host, Some(port)).await;
                     let _ = tx.send(AppEvent::Runtime(runtime));
-                    let _ = tx.send(AppEvent::Toast("Marks reset".to_string()));
+                    let _ = tx.send(AppEvent::Toast(reset_message.clone()));
                 }
                 Err(error) => {
                     let _ = tx.send(AppEvent::Error(error));
@@ -1897,31 +1927,40 @@ impl Shell {
     fn save_settings(&mut self, cx: &mut Context<Self>) {
         let current = self.core.config.settings();
         let ip = self.settings_ip.read(cx).value().trim().to_string();
-        let ip = if ip.is_empty() {
-            current.default_vmix_ip.clone()
-        } else {
-            ip
+        if ip.is_empty() {
+            self.error = Some(self.tr("IP address is required."));
+            return;
+        }
+        let port_text = self.settings_port.read(cx).value().trim().to_string();
+        let Ok(port) = port_text.parse::<u16>() else {
+            self.error = Some(self.tr_args("Invalid port: {value}", &[("value", port_text)]));
+            return;
         };
-        let port = self
-            .settings_port
-            .read(cx)
-            .value()
-            .trim()
-            .parse::<u16>()
-            .unwrap_or(current.default_vmix_port);
-        let http_port = self
-            .settings_http_port
-            .read(cx)
-            .value()
-            .trim()
-            .parse::<u16>()
-            .unwrap_or(current.http_server_port);
+        if port == 0 {
+            self.error =
+                Some(self.tr_args("Invalid port: {value}", &[("value", port.to_string())]));
+            return;
+        }
+        let http_port_text = self.settings_http_port.read(cx).value().trim().to_string();
+        let Ok(http_port) = http_port_text.parse::<u16>() else {
+            self.error = Some(self.tr_args("Invalid port: {value}", &[("value", http_port_text)]));
+            return;
+        };
+        if !(1024..=65535).contains(&http_port) {
+            self.error = Some(self.tr("HTTP port must be between 1024 and 65535."));
+            return;
+        }
         let bind = self.settings_http_bind.read(cx).value().trim().to_string();
         let bind = if bind.is_empty() {
-            current.http_server_bind.clone()
+            "0.0.0.0".to_string()
         } else {
             bind
         };
+        if bind.parse::<std::net::IpAddr>().is_err() {
+            self.error =
+                Some(self.tr_args("Invalid bind address: {value}", &[("value", bind.clone())]));
+            return;
+        }
 
         let settings = AppSettings {
             default_vmix_ip: ip,
@@ -1953,7 +1992,13 @@ impl Shell {
         let gpui_mode = match settings.theme {
             AppThemeMode::Light => ThemeMode::Light,
             AppThemeMode::Dark => ThemeMode::Dark,
-            AppThemeMode::Auto => ThemeMode::Dark,
+            AppThemeMode::Auto => {
+                if matches!(cx.window_appearance(), WindowAppearance::Dark) {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                }
+            }
         };
         Theme::change(gpui_mode, None, cx);
 
@@ -1962,6 +2007,7 @@ impl Shell {
         let server_bind = settings.http_server_bind.clone();
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
+        self.settings_apply_pending = true;
         self.runtime.spawn(async move {
             let result = core
                 .apply_server_settings(server_enabled, server_port, &server_bind)
@@ -1969,7 +2015,6 @@ impl Shell {
             let _ = tx.send(AppEvent::ServerStatus(result));
         });
 
-        self.toast = Some("Settings saved".to_string());
         self.error = None;
     }
 
@@ -1981,7 +2026,7 @@ impl Shell {
 
     fn open_logs_directory(&mut self) {
         let Some(path) = self.core.config.path().and_then(|path| path.parent()) else {
-            self.error = Some("Log directory is not available.".to_string());
+            self.error = Some(self.tr("Log directory is not available."));
             return;
         };
         if let Err(error) = open::that(path) {
@@ -2028,6 +2073,15 @@ impl Shell {
             .trim()
             .parse::<usize>()
             .unwrap_or(0);
+        let max = MAX_TOTAL_INPUTS.saturating_sub(self.inputs.len());
+        if count < 1 || count > max {
+            self.blank_confirm = false;
+            self.error = Some(self.tr_args(
+                "Blank count must be between 1 and {max}.",
+                &[("max", max.to_string())],
+            ));
+            return;
+        }
         let port = self.selected_port();
         let transparent = self.blank_transparent;
         let success_message = self.tr_args(
@@ -2347,7 +2401,7 @@ impl Shell {
 
     fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {
         if text.is_empty() {
-            self.error = Some(self.tr("Select a function first."));
+            self.error = Some(self.tr("Nothing to copy."));
             return;
         }
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
@@ -2376,7 +2430,7 @@ impl Shell {
             })
             .unwrap_or_default();
         if key.is_empty() {
-            self.error = Some("Enter an Input key before opening Tally.".to_string());
+            self.error = Some(self.tr("Enter an Input key before opening Tally."));
             return;
         }
         let (host, port) = self.shortcut_endpoint();
@@ -2465,11 +2519,6 @@ impl Shell {
             })
             .collect();
         let selected_def = self.current_shortcut().cloned();
-        let recent_inputs: Vec<&VmixInput> = self
-            .recent_shortcut_inputs
-            .iter()
-            .filter_map(|key| self.inputs.iter().find(|input| &input.key == key))
-            .collect();
         let url = self.shortcut_url(cx);
         let script = self.shortcut_script(cx);
         let (host, port) = self.shortcut_endpoint();
@@ -2917,7 +2966,20 @@ impl Shell {
                                                             )
                                                             .child(self.shortcut_op_button(index, 0, "=", cx))
                                                             .child(self.shortcut_op_button(index, 1, "+=", cx))
-                                                            .child(self.shortcut_op_button(index, -1, "-=", cx)),
+                                                            .child(self.shortcut_op_button(index, -1, "-=", cx))
+                                                            .child(
+                                                                Button::new(format!(
+                                                                    "remove-shortcut-param-{index}"
+                                                                ))
+                                                                .ghost()
+                                                                .icon(IconName::Trash)
+                                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                                    if index < this.shortcut_params.len() {
+                                                                        this.shortcut_params.remove(index);
+                                                                    }
+                                                                    cx.notify();
+                                                                })),
+                                                            ),
                                                     )
                                                     .when(!suggestions.is_empty(), |this| {
                                                         this.child(
@@ -3058,6 +3120,50 @@ impl Shell {
                                                         .font_family("Consolas")
                                                         .text_color(p.text)
                                                         .child(script.clone()),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .w(px(110.))
+                                                        .child(Input::new(&self.shortcut_new_key)),
+                                                )
+                                                .child(
+                                                    Button::new("add-shortcut-param")
+                                                        .outline()
+                                                        .icon(IconName::Plus)
+                                                        .label(self.tr("Add parameter"))
+                                                        .on_click(cx.listener(|this, _, window, cx| {
+                                                            let key = this
+                                                                .shortcut_new_key
+                                                                .read(cx)
+                                                                .value()
+                                                                .trim()
+                                                                .to_string();
+                                                            if key.is_empty() {
+                                                                return;
+                                                            }
+                                                            let value = cx.new(|cx| {
+                                                                InputState::new(window, cx)
+                                                                    .placeholder(key.clone())
+                                                            });
+                                                            this.shortcut_params.push(ShortcutParam {
+                                                                key,
+                                                                value,
+                                                                operator: 0,
+                                                            });
+                                                            this.shortcut_new_key.update(
+                                                                cx,
+                                                                |state, cx| {
+                                                                    state.set_value("", window, cx);
+                                                                },
+                                                            );
+                                                            cx.notify();
+                                                        })),
                                                 ),
                                         )
                                         .child(
@@ -3405,6 +3511,16 @@ impl Shell {
                     })),
             )
             .child(
+                Button::new("toggle-preset-paths")
+                    .outline()
+                    .selected(self.show_preset_paths)
+                    .label(self.tr("Show full paths"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.show_preset_paths = !this.show_preset_paths;
+                        cx.notify();
+                    })),
+            )
+            .child(
                 Button::new("refresh-connections")
                     .ghost()
                     .icon(IconName::RefreshCw)
@@ -3485,6 +3601,8 @@ impl Shell {
                     .cloned()
                     .unwrap_or_default();
                 let refresh_host = status.host.clone();
+                let confirm_remove =
+                    self.confirm_remove_host.as_deref() == Some(status.host.as_str());
 
                 let mut actions = div().flex().items_center().gap_2();
                 if !active {
@@ -3517,7 +3635,11 @@ impl Shell {
                         .label(if busy {
                             "…".to_string()
                         } else if connected {
-                            self.tr("Disconnect")
+                            if confirm_remove {
+                                self.tr("Confirm")
+                            } else {
+                                self.tr("Disconnect")
+                            }
                         } else {
                             self.tr("Connect")
                         })
@@ -3526,7 +3648,16 @@ impl Shell {
                                 return;
                             }
                             if connected {
-                                this.disconnect(host.clone());
+                                if this.confirm_remove_host.as_deref() == Some(host.as_str()) {
+                                    this.confirm_remove_host = None;
+                                    this.disconnect(host.clone());
+                                } else {
+                                    this.confirm_remove_host = Some(host.clone());
+                                    this.error = Some(this.tr_args(
+                                        "Click again to remove {host}.",
+                                        &[("host", host.clone())],
+                                    ));
+                                }
                             } else {
                                 this.connect(host.clone(), port);
                             }
@@ -3537,10 +3668,19 @@ impl Shell {
                     actions = actions.child(
                         Button::new(("remove-connection", index))
                             .danger()
-                            .ghost()
                             .icon(IconName::Trash)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.disconnect(remove_host.clone());
+                                if this.confirm_remove_host.as_deref() == Some(remove_host.as_str())
+                                {
+                                    this.confirm_remove_host = None;
+                                    this.disconnect(remove_host.clone());
+                                } else {
+                                    this.confirm_remove_host = Some(remove_host.clone());
+                                    this.error = Some(this.tr_args(
+                                        "Click again to remove {host}.",
+                                        &[("host", remove_host.clone())],
+                                    ));
+                                }
                                 cx.notify();
                             })),
                     );
@@ -3729,7 +3869,10 @@ impl Shell {
                                     .child(format!(
                                         "{}: {}",
                                         self.tr("Preset"),
-                                        status.preset.as_deref().unwrap_or("-")
+                                        display_list_item(
+                                            status.preset.as_deref().unwrap_or("-"),
+                                            self.show_preset_paths,
+                                        )
                                     )),
                             )
                             .child(
@@ -4336,8 +4479,10 @@ impl Shell {
                                         .text_color(p.muted_fg),
                                 )
                                 .child(div().text_sm().text_color(p.muted_fg).child(
-                                    if self.inputs.is_empty() {
-                                        self.tr("No inputs found.")
+                                    if self.selected_host.is_none() {
+                                        self.tr("Connect to a vMix host to load inputs.")
+                                    } else if !query.is_empty() {
+                                        self.tr("No inputs match the search.")
                                     } else {
                                         self.tr("No inputs found.")
                                     },
@@ -4354,7 +4499,6 @@ impl Shell {
                         let save_key = key.clone();
                         let cancel_key = key.clone();
                         let port = self.selected_port();
-                        let editing = self.editing_inputs.contains_key(input.key.as_str());
                         let deleting =
                             self.deleting_input_key.as_deref() == Some(input.key.as_str());
                         let (state_label, state_fg) = match input.state.as_str() {
@@ -6956,8 +7100,16 @@ impl Shell {
         let lines: Vec<LogLine> = snapshot(None, Some(500))
             .into_iter()
             .filter(|line| {
+                let rank = |value: &str| match value.to_ascii_lowercase().as_str() {
+                    "error" => 0,
+                    "warn" | "warning" => 1,
+                    "info" => 2,
+                    "debug" => 3,
+                    "trace" => 4,
+                    _ => 5,
+                };
                 let level_ok = self.log_level_filter == "all"
-                    || line.level.eq_ignore_ascii_case(&self.log_level_filter);
+                    || rank(&line.level) <= rank(&self.log_level_filter);
                 let source_ok = self.log_source_filter == "all"
                     || line
                         .source
@@ -7400,6 +7552,8 @@ impl Render for Shell {
                         this.show_donation = false;
                         this.show_shortcut_input_picker = false;
                         this.show_scan = false;
+                        this.blank_confirm = false;
+                        this.error = None;
                         cx.notify();
                     });
                 }
@@ -7840,9 +7994,17 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            let system_dark = matches!(cx.window_appearance(), WindowAppearance::Dark);
             let initial_theme = match core.config.settings().theme {
                 AppThemeMode::Light => ThemeMode::Light,
-                _ => ThemeMode::Dark,
+                AppThemeMode::Dark => ThemeMode::Dark,
+                AppThemeMode::Auto => {
+                    if system_dark {
+                        ThemeMode::Dark
+                    } else {
+                        ThemeMode::Light
+                    }
+                }
             };
             Theme::change(initial_theme, None, cx);
             let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);

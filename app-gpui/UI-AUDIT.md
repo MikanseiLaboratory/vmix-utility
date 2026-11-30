@@ -258,3 +258,19 @@ duplicate page error banners.
   cannot be triggered twice; the button shows Generating….
 - ListWindow/ListsWindow update their selected row and success message only after
   SelectIndex returns Ok; failures show the error instead of a false success.
+
+## Audit batch 16 (source-verified fixes)
+
+A fresh source audit found several earlier batch claims were not actually in
+
+- Settings validates IP, both ports, and bind; Auto resolves the system
+  appearance; the saved toast waits for the HTTP server result.
+- Connection removal requires a second click; connected Disconnect shows Confirm.
+- Shortcut parameters can be added and removed.
+- Logs level is minimum-severity again.
+- Blank confirm revalidates count; Escape closes the confirm and error banner.
+- Empty copy says Nothing to copy.
+- Invalid frame input reports an error.
+- Input empty states distinguish no host / no match / none.
+- Connections preset paths toggle full/basename; Multiview joins live polling.
+- Missing JA keys added (Inputs, Shortcuts, None, VideoList, counts).
