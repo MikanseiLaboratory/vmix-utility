@@ -201,3 +201,8 @@ duplicate page error banners.
   error.
 - Logs has a scroll handle and Follow toggle, so the view tails new lines while
   enabled; source filter and minimum-level logic are in place.
+## Audit batch 6 (secondary window errors)
+
+- ListWindow/ListsWindow live refresh now carries Result: a failed poll sets the
+  footer message instead of silently freezing stale data. Successful polls clear
+  the message.

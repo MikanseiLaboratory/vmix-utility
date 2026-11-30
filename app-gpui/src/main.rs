@@ -163,35 +163,36 @@ impl ListWindow {
         let port = self.port;
         let list_number = self.list.number;
         let (update_tx, mut update_rx) =
-            tokio::sync::mpsc::unbounded_channel::<Vec<VmixVideoListInput>>();
+            tokio::sync::mpsc::unbounded_channel::<Result<Vec<VmixVideoListInput>, String>>();
         runtime.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                match core
+                let result = core
                     .connections
                     .video_lists(&host, Some(port))
-                    .await
-                {
-                    Ok(lists) => {
-                        if update_tx.send(lists).is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => {}
+                    .await;
+                if update_tx.send(result).is_err() {
+                    break;
                 }
             }
         });
         cx.spawn(async move |this, cx| {
-            while let Some(lists) = update_rx.recv().await {
+            while let Some(result) = update_rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(list) = lists.into_iter().find(|list| list.number == list_number) {
-                        this.list = list;
-                        this.selected = this
-                            .list
-                            .selected_index
-                            .map(|value| value.max(0) as usize);
-                        cx.notify();
+                    match result {
+                        Ok(lists) => {
+                            if let Some(list) = lists.into_iter().find(|list| list.number == list_number) {
+                                this.list = list;
+                                this.selected = this
+                                    .list
+                                    .selected_index
+                                    .map(|value| value.max(0) as usize);
+                                this.message = None;
+                            }
+                        }
+                        Err(error) => this.message = Some(error),
                     }
+                    cx.notify();
                 });
             }
         })
@@ -401,24 +402,26 @@ impl ListsWindow {
         let host = self.host.clone();
         let port = self.port;
         let (update_tx, mut update_rx) =
-            tokio::sync::mpsc::unbounded_channel::<Vec<VmixVideoListInput>>();
+            tokio::sync::mpsc::unbounded_channel::<Result<Vec<VmixVideoListInput>, String>>();
         runtime.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                match core.connections.video_lists(&host, Some(port)).await {
-                    Ok(lists) => {
-                        if update_tx.send(lists).is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => {}
+                let result = core.connections.video_lists(&host, Some(port)).await;
+                if update_tx.send(result).is_err() {
+                    break;
                 }
             }
         });
         cx.spawn(async move |this, cx| {
-            while let Some(lists) = update_rx.recv().await {
+            while let Some(result) = update_rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
-                    this.lists = lists;
+                    match result {
+                        Ok(lists) => {
+                            this.lists = lists;
+                            this.message = None;
+                        }
+                        Err(error) => this.message = Some(error),
+                    }
                     cx.notify();
                 });
             }
