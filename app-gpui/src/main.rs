@@ -2687,20 +2687,21 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-quick-picks")
-                                    .h(px(56.))
+                                    .h(px(30.))
                                     .flex()
-                                    .flex_wrap()
+                                    .items_center()
                                     .gap_1()
+                                    .overflow_x_scroll()
                                     .children(
                                         [
-                                            ("PreviewInput", "Prev"),
+                                            ("PreviewInput", "Preview"),
                                             ("Cut", "Cut"),
                                             ("Fade", "Fade"),
                                             ("Merge", "Merge"),
-                                            ("Stinger1", "St1"),
-                                            ("Stinger2", "St2"),
-                                            ("OverlayInput1", "Ov1"),
-                                            ("OverlayInput2", "Ov2"),
+                                            ("Stinger1", "Stinger1"),
+                                            ("Stinger2", "Stinger2"),
+                                            ("OverlayInput1", "Overlay1"),
+                                            ("OverlayInput2", "Overlay2"),
                                         ]
                                         .into_iter()
                                         .map(|(name, label)| {
@@ -2809,18 +2810,19 @@ impl Shell {
                             .child(
                                 div()
                                     .id("shortcut-specials")
-                                    .h(px(56.))
+                                    .h(px(30.))
                                     .flex()
-                                    .flex_wrap()
+                                    .items_center()
                                     .gap_1()
+                                    .overflow_x_scroll()
                                     .children(
                                         [
-                                            ("0", "PVW".to_string()),
-                                            ("-1", "PGM".to_string()),
-                                            ("Dynamic1", "D1".to_string()),
-                                            ("Dynamic2", "D2".to_string()),
-                                            ("Dynamic3", "D3".to_string()),
-                                            ("Dynamic4", "D4".to_string()),
+                                            ("0", self.tr("Preview")),
+                                            ("-1", self.tr("Program")),
+                                            ("Dynamic1", "Dynamic1".to_string()),
+                                            ("Dynamic2", "Dynamic2".to_string()),
+                                            ("Dynamic3", "Dynamic3".to_string()),
+                                            ("Dynamic4", "Dynamic4".to_string()),
                                         ]
                                         .into_iter()
                                         .map(|(value, label)| {
