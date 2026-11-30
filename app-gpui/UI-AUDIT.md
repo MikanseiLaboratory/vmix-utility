@@ -148,3 +148,16 @@ lists on host switch, shortcut parameter add/remove + per-input row model,
 seeker frame-step/keyboard, logs minimum-severity/follow-tail, connection
 delete confirmation, input sorting/batch rename, settings validation/Auto,
 duplicate page error banners.
+## Audit batch 2 (settings, logs, errors, destructive actions)
+
+- Settings now validates IP/port/HTTP port and refuses to save invalid values;
+  Auto theme resolves from the system appearance instead of always Dark.
+- Input empty state distinguishes no host / no search match / no inputs.
+- Logs level filter uses minimum severity (info includes warn/error) and exposes
+  trace; level selection uses the visual `.selected` API.
+- Duplicate page-level error banners removed; the global dismissible banner is
+  the single error surface.
+- Page headers truncate titles and wrap actions instead of clipping.
+- Connection removal requires a second click (Confirm) and uses danger styling.
+- Language chips wrap; Logging row is labelled "Enable logging".
+- Duplicate License card removed from About.

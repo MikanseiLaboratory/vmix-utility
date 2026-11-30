@@ -1942,6 +1942,8 @@ impl Shell {
             .gap_4()
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(0.))
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -1949,11 +1951,20 @@ impl Shell {
                         div()
                             .text_2xl()
                             .font_weight(gpui_kit::FontWeight::BOLD)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .truncate()
                             .child(title),
                     )
-                    .child(div().text_sm().opacity(0.7).child(description)),
+                    .child(
+                        div()
+                            .text_sm()
+                            .opacity(0.7)
+                            .overflow_hidden()
+                            .child(description),
+                    ),
             )
-            .child(actions)
+            .child(div().flex().flex_wrap().justify_end().child(actions))
     }
 
     fn set_locale(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -3148,20 +3159,7 @@ impl Shell {
                 self.tr("Manage vMix connections. Status refreshes every 750 ms."),
                 actions,
             ))
-            .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .px_4()
-                        .py_3()
-                        .rounded_lg()
-                        .bg(p.danger.alpha(0.12))
-                        .border_1()
-                        .border_color(p.danger.alpha(0.4))
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(error),
-                )
-            })
+
             .when(count == 0, |this| {
                 this.child(
                     div()
@@ -4486,20 +4484,7 @@ impl Shell {
                 self.tr("Seek, transport and set Mark In/Out on playable inputs."),
                 actions,
             ))
-            .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .px_4()
-                        .py_3()
-                        .rounded_lg()
-                        .bg(p.danger.alpha(0.12))
-                        .border_1()
-                        .border_color(p.danger.alpha(0.4))
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(error),
-                )
-            })
+
             .child(
                 div()
                     .flex()
@@ -4973,20 +4958,7 @@ impl Shell {
                 self.tr("Create Black or Transparent Blank inputs in bulk."),
                 actions,
             ))
-            .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .px_4()
-                        .py_3()
-                        .rounded_lg()
-                        .bg(p.danger.alpha(0.12))
-                        .border_1()
-                        .border_color(p.danger.alpha(0.4))
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(error),
-                )
-            })
+
             .child(
                 div()
                     .flex()
@@ -6239,20 +6211,7 @@ impl Shell {
                 self.tr("Browser multiviewer for the selected vMix host."),
                 actions,
             ))
-            .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .px_4()
-                        .py_3()
-                        .rounded_lg()
-                        .bg(p.danger.alpha(0.12))
-                        .border_1()
-                        .border_color(p.danger.alpha(0.4))
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(error),
-                )
-            })
+
             .when(!status.running, |this| {
                 this.child(
                     div()
