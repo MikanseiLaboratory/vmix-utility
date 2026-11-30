@@ -3842,7 +3842,7 @@ impl Shell {
                                     cx.notify();
                                 }
                             }))
-                            .child(if self.scanning { "Scanning…" } else { "Scan" }),
+                            .child(if self.scanning { self.tr("Scanning…") } else { self.tr("Scan") }),
                     ),
             )
             .when(self.interfaces.is_empty(), |this| {
@@ -3920,7 +3920,7 @@ impl Shell {
                                         );
                                         cx.notify();
                                     }))
-                                    .child("Add"),
+                                    .child(self.tr("Add")),
                             )
                     }),
             )
@@ -7194,7 +7194,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let narrow = window.bounds().size.width < px(1000.);
-        let sidebar_width = if narrow { px(84.) } else { px(238.) };
+        let sidebar_width = px(238.);
         let production = self.tr("Production");
         let tools = self.tr("Tools");
         let system = self.tr("System");
@@ -7310,19 +7310,19 @@ impl Render for Shell {
                             .children(
                                 production_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                                    .map(|index| self.nav_item(*index, false, p, cx)),
                             )
-                            .when(!narrow, |this| this.child(section_label(tools.clone(), p)))
+                            .child(section_label(tools.clone(), p))
                             .children(
                                 tool_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                                    .map(|index| self.nav_item(*index, false, p, cx)),
                             )
-                            .when(!narrow, |this| this.child(section_label(system.clone(), p)))
+                            .child(section_label(system.clone(), p))
                             .children(
                                 system_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
+                                    .map(|index| self.nav_item(*index, false, p, cx)),
                             )
                             .child(div().flex_1())
                             .child(

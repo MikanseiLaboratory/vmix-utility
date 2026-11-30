@@ -218,3 +218,9 @@ duplicate page error banners.
 - Logs follows the tail through a ScrollHandle and a Follow toggle.
 - List Manager can toggle full paths; list windows show basenames by default,
   matching v2's compact item labels.
+
+## Audit batch 9 (narrow navigation, remaining i18n)
+
+- The sidebar keeps its labels at narrow widths instead of collapsing to
+  untooltipped icons.
+- Scan/Scanning/Add and Show full paths are localized; ja.json has 293 keys.
