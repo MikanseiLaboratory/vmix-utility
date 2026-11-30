@@ -330,5 +330,7 @@
   "vMix returned a server error.": "vMix がサーバーエラーを返しました。",
   "The operation failed. Open Details for the technical message.": "操作に失敗しました。詳細を開くと技術的な内容を確認できます。",
   "Requested item was not found.": "要求された項目が見つかりません。",
-  "{shown} / {total} shortcuts": "{shown} / {total} ショートカット"
+  "{shown} / {total} shortcuts": "{shown} / {total} ショートカット",
+  "See Details for the technical message.": "詳細を確認してください。",
+  "Could not open the window.": "ウィンドウを開けませんでした。"
 }

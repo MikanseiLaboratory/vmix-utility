@@ -302,3 +302,8 @@ A fresh source audit found several earlier batch claims were not actually in
 
 - Status, Input and VideoLists events only call cx.notify when the data or
   selection actually changed; idle polling no longer forces full page renders.
+
+## Audit batch 21 (embedded error sanitization)
+
+- Shell and secondary windows share one friendly-error formatter.
+- Embedded technical text after a colon is hidden by default with a Details hint.

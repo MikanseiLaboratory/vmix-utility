@@ -2201,35 +2201,7 @@ impl Shell {
     }
 
     fn friendly_error(&self, raw: &str) -> String {
-        let lower = raw.to_lowercase();
-        let translated = self.tr(raw);
-        if translated != raw || raw.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)) {
-            return translated;
-        }
-        if lower.contains("10061")
-            || lower.contains("actively refused")
-            || lower.contains("connection refused")
-            || lower.contains("tcp connect")
-            || lower.contains("connection could be made")
-        {
-            return self.tr(
-                "vMix refused the connection. Check that vMix is running and the IP/port are correct.",
-            );
-        }
-        if lower.contains("timed out") || lower.contains("timeout") || lower.contains("deadline") {
-            return self.tr("vMix did not respond. Check the network and vMix.");
-        }
-        if lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") {
-            return self
-                .tr("vMix returned an authorization error. Check the Web Controller settings.");
-        }
-        if lower.contains("404") || lower.contains("not found") {
-            return self.tr("Requested item was not found.");
-        }
-        if lower.contains("500") || lower.contains("502") || lower.contains("503") {
-            return self.tr("vMix returned a server error.");
-        }
-        self.tr("The operation failed. Open Details for the technical message.")
+        friendly_error_text(&self.i18n, raw)
     }
 
     fn page_header(
@@ -7525,6 +7497,25 @@ fn friendly_error_text(i18n: &I18n, raw: &str) -> String {
     let lower = raw.to_lowercase();
     let translated = i18n.tr(raw);
     if translated != raw || raw.chars().any(|c| ('\u{3040}'..='\u{30ff}').contains(&c)) {
+        let technical = lower.contains("os error")
+            || lower.contains("error sending request")
+            || lower.contains("reqwest")
+            || lower.contains("connection refused")
+            || lower.contains("connection could be made")
+            || lower.contains("tcp connect")
+            || lower.contains("timed out")
+            || lower.contains("deadline")
+            || lower.contains("panicked")
+            || lower.contains("invalid certificate");
+        if technical {
+            if let Some((prefix, _)) = raw.split_once(": ") {
+                return format!(
+                    "{}。{}",
+                    prefix.trim_end_matches(['。', '：', ':']),
+                    i18n.tr("See Details for the technical message.")
+                );
+            }
+        }
         return translated;
     }
     if lower.contains("10061")
@@ -7548,6 +7539,9 @@ fn friendly_error_text(i18n: &I18n, raw: &str) -> String {
     }
     if lower.contains("500") || lower.contains("502") || lower.contains("503") {
         return i18n.tr("vMix returned a server error.");
+    }
+    if lower.contains("could not open") || lower.contains("failed to open") {
+        return i18n.tr("Could not open the window.");
     }
     i18n.tr("The operation failed. Open Details for the technical message.")
 }
