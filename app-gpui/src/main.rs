@@ -645,7 +645,6 @@ struct Shell {
     show_scan: bool,
     settings_tab: usize,
     show_donation: bool,
-    seeker_focus: FocusHandle,
     list_windows: HashMap<i32, AnyWindowHandle>,
     lists_window: Option<AnyWindowHandle>,
     settings_http_enabled: bool,
@@ -905,7 +904,6 @@ impl Shell {
             show_scan: false,
             settings_tab: 0,
             show_donation,
-            seeker_focus: cx.focus_handle().tab_stop(true),
             list_windows: HashMap::new(),
             lists_window: None,
             settings_http_enabled: settings.http_server_enabled,
@@ -4196,7 +4194,6 @@ impl Shell {
     }
     fn render_seeker(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
-        let seeker_keys = cx.entity().downgrade();
         if let Some(video) = self.selected_video() {
             if !self.seek_dragging {
                 let ratio = (video.position_ms as f32 / video.duration_ms.max(1) as f32)
@@ -4621,14 +4618,6 @@ impl Shell {
                                 )
                                 .child(self.tr(
                                     "vMix snaps to keyframes when seeking. Marks apply to the frame actually reached.",
-                                )),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(p.muted_fg)
-                                .child(self.tr(
-                                    "Space: Play/Pause · ←/→: ±1s · Shift+←/→: ±5s · I/O: Mark In/Out · R: Reset",
                                 )),
                         )
                 )
@@ -6470,11 +6459,8 @@ impl Shell {
             .when(narrow, |this| this.justify_center())
             .bg(if selected { p.selection } else { p.sidebar })
             .hover(move |this| this.bg(p.muted_bg))
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_click(cx.listener(move |this, _, _, cx| {
                 this.select_nav(index);
-                if index == PAGE_SEEKER {
-                    this.seeker_focus.focus(window, cx);
-                }
                 cx.notify();
             }))
             .child(

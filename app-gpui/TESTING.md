@@ -22,7 +22,7 @@ need a live vMix instance or a desktop session.
 | Seeker | Video selector, timeline, transport, frame seek | Pass (runtime polls every 400 ms) |
 | Seeker | Mark In/Out/reset | Pass |
 | Seeker | External vMix Restart reflected in the UI (12.946 → 8.008) | Pass |
-| Seeker | Keyboard: Space/arrows/Shift+arrows/I/O/R | Pass |
+| Seeker | Runtime polling: external vMix Restart reflected (12.946 → 8.008) | Pass |
 | Blank | Create 1 Black Blank: 35 → 36 inputs, toast/count | Pass |
 | Blank | Remove the test input via `RemoveInput`: back to 35 | Pass |
 | Shortcut | Function catalog, parameters, URL/Script, copy, batch | Pass |

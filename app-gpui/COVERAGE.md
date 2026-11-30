@@ -35,7 +35,7 @@ links and full license text.
 | 3 | Blank Generator | Black/Transparent bulk `AddInput`, count, confirmation | 完了 |
 | 4 | Input Manager | Table, search, rename, remove, state/type badges | 完了 |
 | 5 | List Manager | List cards, item chips, `SelectIndex`, pop-out | 完了 |
-| 6 | Video Seeker | Timeline slider, transport, seek/frame, Mark In/Out/reset, snap hints, keyboard | 完了 |
+| 6 | Video Seeker | Timeline slider, transport, seek/frame, Mark In/Out/reset, 400 ms runtime polling | 完了 |
 | 7 | Multiview | Server state, URL copy/open, highlight input grid | 完了 |
 | 8 | Logs | Level/search filters, colored rows, copy, native export dialog | 完了 |
 | 9 | Settings | General/Server/Logging/Updates tabs, Switches, Save, i18n locale packs | 完了 |
@@ -126,7 +126,7 @@ actions.
 ## 6. Verification evidence
 
 - Live vMix: 35 inputs, statuses, list selection (List #35 item 1), seeker
-  seek/transport/marks (including Space/arrow/mark keys), shortcut
+  seek/transport/marks (playhead follows vMix), shortcut
   URL/Script/copy/batch/Send, Multiview `/` and `/ws`.
 - Blank creation: 1 Black Blank via the UI (35 → 36 inputs), removed again → 35.
 - Update download verifies the GitHub asset `digest` (sha256) when provided and
