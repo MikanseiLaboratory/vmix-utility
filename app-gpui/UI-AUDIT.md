@@ -283,3 +283,9 @@ A fresh source audit found several earlier batch claims were not actually in
 - D4: Add-connection validates host/port instead of silently defaulting.
 - D5: Confirm state clears on Use/Escape/nav; trash shows Confirm.
 - vMix IP format and missing JA settings strings fixed.
+
+## Audit batch 18 (multiviewer UI, last validation)
+
+- Multiview page shows a warning and disables Open in browser when the
+  Multiviewer setting or HTTP server is off.
+- vMix IP format is validated; Mark toast and missing settings keys localized.

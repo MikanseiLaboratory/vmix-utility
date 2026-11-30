@@ -319,5 +319,7 @@
   "Invalid port: {value}": "ポート番号が不正です: {value}",
   "HTTP port must be between 1024 and 65535.": "HTTP ポートは 1024〜65535 の範囲で指定してください。",
   "Invalid IP address: {value}": "IP アドレスが不正です: {value}",
-  "Mark {label}: frame {frame} ({ms} ms)": "Mark {label}: フレーム {frame}（{ms} ms）"
+  "Mark {label}: frame {frame} ({ms} ms)": "Mark {label}: フレーム {frame}（{ms} ms）",
+  "Multiviewer is disabled in Settings.": "Multiviewer は設定で無効になっています。",
+  "Enable it under Settings > Server.": "設定 > サーバー で有効にしてください。"
 }

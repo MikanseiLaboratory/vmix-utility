@@ -6829,6 +6829,7 @@ impl Shell {
     fn render_multiview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let status = self.http_status.clone().unwrap_or_default();
+        let multiviewer_enabled = self.core.config.settings().multiviewer_enabled;
         let host = self.selected_host.clone().unwrap_or_default();
         let bind = self.core.config.settings().http_server_bind;
         let base = if status.running && !status.urls.is_empty() {
@@ -6898,6 +6899,7 @@ impl Shell {
                 Button::new("open-multiview")
                     .primary()
                     .icon(IconName::ExternalLink)
+                    .disabled(!multiviewer_enabled || !status.running)
                     .label(self.tr("Open in browser"))
                     .on_click(cx.listener(move |this, _, _, _cx| {
                         this.open_url(&open_url);
@@ -6913,6 +6915,28 @@ impl Shell {
                 self.tr("Browser multiviewer for the selected vMix host."),
                 actions,
             ))
+            .when(!multiviewer_enabled, |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .p_3()
+                        .rounded_lg()
+                        .bg(p.warning.alpha(0.12))
+                        .text_sm()
+                        .text_color(p.warning)
+                        .child(Icon::new(IconName::TriangleAlert).size(px(16.)))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(self.tr("Multiviewer is disabled in Settings."))
+                                .child(self.tr("Enable it under Settings > Server.")),
+                        ),
+                )
+            })
             .when(!status.running, |this| {
                 this.child(
                     div()
