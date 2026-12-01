@@ -345,3 +345,12 @@ A fresh source audit found several earlier batch claims were not actually in
 - Function pane widened to 300 px. Function name labels are not abbreviated.
 - Connection card shows 未接続, vMix --/--, プリセット未設定 and PGM/PVW --
   when offline instead of unknown/raw values.
+
+## Audit batch 26 (reported sort/list/error/hover/category)
+
+- Input sort comparator now applied; explicit #/Title/Type sort buttons added.
+- Poll success no longer clears errors; disabled List selection is blocked in the
+  click handler and in select_video_item.
+- Selected shortcut rows no longer lose highlight on hover.
+- Shortcut categories: All/Transition/Playback/Overlay/Input/Output/Audio/Other.
+- Guleruun credited for logo design, not UI/UX.

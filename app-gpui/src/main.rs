@@ -204,7 +204,6 @@ impl ListWindow {
                                 this.list = list;
                                 this.selected =
                                     this.list.selected_index.map(|value| value.max(0) as usize);
-                                this.message = None;
                             }
                         }
                         Err(error) => this.message = Some(error),
@@ -443,7 +442,6 @@ impl ListsWindow {
                     match result {
                         Ok(lists) => {
                             this.lists = lists;
-                            this.message = None;
                         }
                         Err(error) => this.message = Some(error),
                     }
@@ -654,6 +652,7 @@ struct Shell {
     shortcut_defs: Vec<ShortcutDef>,
     shortcut_search: Entity<InputState>,
     shortcut_visible_limit: usize,
+    shortcut_category: String,
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
     shortcut_input_search: Entity<InputState>,
@@ -984,6 +983,7 @@ impl Shell {
             shortcut_defs: load_shortcut_defs(),
             shortcut_search,
             shortcut_visible_limit: 60,
+            shortcut_category: "all".to_string(),
             selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
@@ -1123,7 +1123,6 @@ impl Shell {
                                 self.shortcut_target_key =
                                     self.inputs.first().map(|input| input.key.clone());
                             }
-                            self.error = None;
                         }
                         Err(error) => self.error = Some(error),
                     }
@@ -1154,7 +1153,6 @@ impl Shell {
                     match result {
                         Ok(lists) => {
                             self.video_lists = lists;
-                            self.error = None;
                         }
                         Err(error) => self.error = Some(error),
                     }
@@ -1677,6 +1675,18 @@ impl Shell {
     }
 
     fn select_video_item(&mut self, host: String, port: u16, input_number: i32, item_index: i32) {
+        let item = self
+            .video_lists
+            .iter()
+            .find(|list| list.number == input_number)
+            .and_then(|list| list.items.get(item_index.max(0) as usize));
+        if let Some(item) = item {
+            if !item.enabled {
+                self.error =
+                    Some(self.tr_args("{title} is disabled", &[("title", item.title.clone())]));
+                return;
+            }
+        }
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -2568,15 +2578,18 @@ impl Shell {
             .shortcut_defs
             .iter()
             .filter(|definition| {
-                query.is_empty()
-                    || definition.name.to_lowercase().contains(&query)
-                    || definition.description.to_lowercase().contains(&query)
-                    || definition
-                        .parameters
-                        .as_deref()
-                        .unwrap_or(&[])
-                        .iter()
-                        .any(|parameter| parameter.to_lowercase().contains(&query))
+                let category_ok = self.shortcut_category == "all"
+                    || shortcut_category(&definition.name) == self.shortcut_category;
+                category_ok
+                    && (query.is_empty()
+                        || definition.name.to_lowercase().contains(&query)
+                        || definition.description.to_lowercase().contains(&query)
+                        || definition
+                            .parameters
+                            .as_deref()
+                            .unwrap_or(&[])
+                            .iter()
+                            .any(|parameter| parameter.to_lowercase().contains(&query)))
             })
             .collect();
         let input_query = self.shortcut_input_search.read(cx).value().to_lowercase();
@@ -2720,9 +2733,51 @@ impl Shell {
                                                 .bg(if selected { p.selection } else { p.muted_bg })
                                                 .text_xs()
                                                 .cursor_pointer()
-                                                .hover(move |style| style.bg(p.hover))
+                                                .when(!selected, |this| this.hover(move |style| style.bg(p.hover)))
                                                 .on_click(cx.listener(move |this, _, window, cx| {
                                                     this.select_shortcut(name.clone(), window, cx);
+                                                    cx.notify();
+                                                }))
+                                                .child(label)
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(56.))
+                                    .w_full()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(
+                                        [
+                                            ("all", self.tr("All")),
+                                            ("transition", self.tr("Transition")),
+                                            ("playback", self.tr("Playback")),
+                                            ("overlay", self.tr("Overlay")),
+                                            ("input", self.tr("Input")),
+                                            ("output", self.tr("Output")),
+                                            ("audio", self.tr("Audio")),
+                                            ("other", self.tr("Other")),
+                                        ]
+                                        .into_iter()
+                                        .map(|(value, label)| {
+                                            let selected = self.shortcut_category == value;
+                                            let value = value.to_string();
+                                            div()
+                                                .id(format!("shortcut-category-{value}"))
+                                                .px_1()
+                                                .py_1()
+                                                .rounded_md()
+                                                .border_1()
+                                                .border_color(if selected { p.accent } else { p.border })
+                                                .bg(if selected { p.selection } else { p.muted_bg })
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .when(!selected, |this| this.hover(move |style| style.bg(p.hover)))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.shortcut_category = value.clone();
+                                                    this.shortcut_visible_limit = 60;
                                                     cx.notify();
                                                 }))
                                                 .child(label)
@@ -2847,7 +2902,7 @@ impl Shell {
                                                 .bg(if selected { p.selection } else { p.muted_bg })
                                                 .text_xs()
                                                 .cursor_pointer()
-                                                .hover(move |style| style.bg(p.selection))
+                                                .when(!selected, |this| this.hover(move |style| style.bg(p.hover)))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.shortcut_target_key = Some(key.clone());
                                                     cx.notify();
@@ -2888,7 +2943,7 @@ impl Shell {
                                             .rounded_md()
                                             .bg(if selected { p.selection } else { p.muted_bg })
                                             .cursor_pointer()
-                                            .hover(move |style| style.bg(p.hover))
+                                            .when(!selected, |this| this.hover(move |style| style.bg(p.hover)))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.shortcut_target_key = Some(key.clone());
                                                 cx.notify();
@@ -3103,7 +3158,7 @@ impl Shell {
                                                                             .border_color(p.border)
                                                                             .text_xs()
                                                                             .cursor_pointer()
-                                                                            .hover(move |style| style.bg(p.selection))
+                                                                            .hover(move |style| style.bg(p.hover))
                                                                             .on_click(cx.listener(move |this, _, window, cx| {
                                                                                 value.update(cx, |state, cx| {
                                                                                     state.set_value(
@@ -4470,6 +4525,18 @@ impl Shell {
                     || input.number.to_string().contains(&query)
             })
             .collect();
+        filtered.sort_by(|left, right| {
+            let ordering = match self.input_sort_key.as_str() {
+                "title" => left.title.to_lowercase().cmp(&right.title.to_lowercase()),
+                "type" => left.input_type.cmp(&right.input_type),
+                _ => left.number.cmp(&right.number),
+            };
+            if self.input_sort_asc {
+                ordering
+            } else {
+                ordering.reverse()
+            }
+        });
         let description = if query.is_empty() {
             self.tr_args(
                 "{count} inputs",
@@ -4488,6 +4555,35 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .children(
+                [
+                    ("number", "#".to_string()),
+                    ("title", self.tr("Title")),
+                    ("type", self.tr("Type")),
+                ]
+                .into_iter()
+                .map(|(key, label)| {
+                    let active = self.input_sort_key == key;
+                    let label = if active {
+                        format!("{} {}", label, if self.input_sort_asc { "↑" } else { "↓" })
+                    } else {
+                        label.to_string()
+                    };
+                    Button::new(format!("input-sort-action-{key}"))
+                        .outline()
+                        .selected(active)
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.input_sort_key == key {
+                                this.input_sort_asc = !this.input_sort_asc;
+                            } else {
+                                this.input_sort_key = key.to_string();
+                                this.input_sort_asc = true;
+                            }
+                            cx.notify();
+                        }))
+                }),
+            )
             .child(div().w(px(240.)).child(Input::new(&self.input_search)))
             .child(
                 Button::new("refresh-inputs")
@@ -6670,7 +6766,7 @@ impl Shell {
                         ),
                         (
                             "Guleruun",
-                            self.tr("UI and UX support."),
+                            self.tr("Logo design."),
                             "https://x.com/guleruun",
                         ),
                     ]
@@ -7551,6 +7647,64 @@ fn friendly_error_text(i18n: &I18n, raw: &str) -> String {
         return i18n.tr("Could not open the window.");
     }
     i18n.tr("The operation failed. Open Details for the technical message.")
+}
+
+fn shortcut_category(name: &str) -> &'static str {
+    let name = name.to_lowercase();
+    if name.starts_with("stinger") || name.starts_with("overlay") {
+        return "overlay";
+    }
+    if matches!(
+        name.as_str(),
+        "cut"
+            | "fade"
+            | "zoom"
+            | "wipe"
+            | "slide"
+            | "fly"
+            | "flyrotate"
+            | "crosszoom"
+            | "cube"
+            | "merge"
+    ) {
+        return "transition";
+    }
+    if name.starts_with("play")
+        || name.starts_with("pause")
+        || name.starts_with("restart")
+        || name.starts_with("seek")
+        || name.starts_with("setposition")
+        || name.starts_with("setrate")
+    {
+        return "playback";
+    }
+    if name.starts_with("audio")
+        || name.contains("volume")
+        || name.contains("mute")
+        || name.contains("solo")
+    {
+        return "audio";
+    }
+    if name.starts_with("record")
+        || name.starts_with("stream")
+        || name.starts_with("output")
+        || name.starts_with("external")
+        || name.starts_with("multicorder")
+        || name.starts_with("replay")
+        || name.starts_with("fullscreen")
+    {
+        return "output";
+    }
+    if name.starts_with("previewinput")
+        || name.starts_with("setinputname")
+        || name.starts_with("addinput")
+        || name.starts_with("removeinput")
+        || name.starts_with("select")
+        || name.starts_with("list")
+    {
+        return "input";
+    }
+    "other"
 }
 
 fn display_list_item(title: &str, full_path: bool) -> String {

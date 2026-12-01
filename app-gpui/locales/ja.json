@@ -336,5 +336,12 @@
   "{online} / {total} connected": "{online} / {total} 接続中",
   "Show more": "さらに表示",
   "Value": "値",
-  "Not set": "未設定"
+  "Not set": "未設定",
+  "Logo design.": "ロゴデザイン",
+  "Transition": "トランジション",
+  "Playback": "再生",
+  "Overlay": "オーバーレイ",
+  "Output": "出力",
+  "Audio": "オーディオ",
+  "Other": "その他"
 }
