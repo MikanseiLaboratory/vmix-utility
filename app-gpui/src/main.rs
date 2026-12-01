@@ -4296,6 +4296,87 @@ impl Shell {
             }))
             .when(self.show_scan, |this| this.child(self.render_scan_card(cx)))
     }
+    fn render_delete_input_modal(&self, key: String, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        let title = self
+            .inputs
+            .iter()
+            .find(|input| input.key == key)
+            .map(|input| input.title.clone())
+            .unwrap_or_else(|| key.clone());
+        let host = self.selected_host.clone().unwrap_or_default();
+        let port = self.selected_port();
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .id("delete-input-backdrop")
+                    .absolute()
+                    .inset_0()
+                    .bg(p.background.alpha(0.78))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.deleting_input_key = None;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
+                    .relative()
+                    .w(px(420.))
+                    .p_5()
+                    .rounded_xl()
+                    .bg(p.surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("Delete input?")),
+                    )
+                    .child(div().text_sm().text_color(p.muted_fg).child(
+                        self.tr_args("This removes {title} from vMix.", &[("title", title)]),
+                    ))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(p.danger)
+                            .child(self.tr("This cannot be undone.")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new("cancel-delete-input")
+                                    .outline()
+                                    .label(self.tr("Cancel"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.deleting_input_key = None;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("confirm-delete-input")
+                                    .danger()
+                                    .label(self.tr("Delete"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.deleting_input_key = None;
+                                        this.remove_input(host.clone(), port, key.clone());
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+    }
     fn render_add_connection_modal(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         div()
