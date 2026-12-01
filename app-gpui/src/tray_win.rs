@@ -29,6 +29,7 @@ use windows::core::w;
 const WM_TRAY: u32 = WM_APP + 1;
 const ID_SHOW: usize = 1001;
 const ID_QUIT: usize = 1002;
+const ID_CHECK_UPDATE: usize = 1003;
 const WINDOW_CLASS: windows::core::PCWSTR = w!("VmixUtilityTrayWindow");
 
 static TRAY_TX: OnceLock<UnboundedSender<AppEvent>> = OnceLock::new();
@@ -42,6 +43,12 @@ pub fn available() -> bool {
 fn send_show() {
     if let Some(tx) = TRAY_TX.get() {
         let _ = tx.send(AppEvent::ShowWindow);
+    }
+}
+
+fn send_check_updates() {
+    if let Some(tx) = TRAY_TX.get() {
+        let _ = tx.send(AppEvent::CheckUpdates);
     }
 }
 
@@ -80,6 +87,8 @@ unsafe extern "system" fn tray_wndproc(
                 let id = (wparam.0 & 0xFFFF) as usize;
                 if id == ID_SHOW {
                     send_show();
+                } else if id == ID_CHECK_UPDATE {
+                    send_check_updates();
                 } else if id == ID_QUIT {
                     send_quit();
                     PostQuitMessage(0);
@@ -156,6 +165,7 @@ fn run_tray(ready: mpsc::SyncSender<bool>) {
             }
         };
         let _ = AppendMenuW(menu, MF_STRING, ID_SHOW, w!("Show vmix-utility"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_CHECK_UPDATE, w!("Check for updates"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quit"));
         TRAY_MENU.store(menu.0 as isize, Ordering::Relaxed);

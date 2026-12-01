@@ -111,6 +111,7 @@ pub(crate) enum AppEvent {
     ServerStatus(Result<HttpServerStatus, String>),
     Marked(Result<MarkResult, String>),
     ShowWindow,
+    CheckUpdates,
     QuitApp,
     Tick,
     UpdateChecked(Result<UpdateInfo, String>),
@@ -846,6 +847,10 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             while let Some(event) = rx.recv().await {
                 let _ = this.update(cx, |this, cx| match event {
+                    AppEvent::CheckUpdates => {
+                        this.handle_event(AppEvent::CheckUpdates);
+                        cx.notify();
+                    }
                     AppEvent::ShowWindow => focus_existing_window(),
                     AppEvent::QuitApp => cx.quit(),
                     AppEvent::Tick => {
@@ -1305,6 +1310,7 @@ impl Shell {
                     Err(error) => self.error = Some(error),
                 }
             }
+            AppEvent::CheckUpdates => self.check_updates(),
             AppEvent::ShowWindow => focus_existing_window(),
             AppEvent::Tick => {
                 if let Some(toast) = self.toast.clone() {
