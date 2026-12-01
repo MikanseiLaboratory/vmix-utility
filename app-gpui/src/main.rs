@@ -747,6 +747,15 @@ impl Shell {
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Label (optional)")));
         let label_edit = cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("New label")));
         let logging = core.config.logging_config();
+        if logging.enabled && logging.save_to_file {
+            let path = core.config.path().and_then(|path| {
+                path.parent()
+                    .map(|parent| parent.join("logs").join("vmix-utility.log"))
+            });
+            vmix_utility_core::logging::set_log_file(path);
+        } else {
+            vmix_utility_core::logging::set_log_file(None);
+        }
         let input_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("New input name")));
         let input_search =
@@ -2200,7 +2209,16 @@ impl Shell {
         logging.enabled = self.settings_log_enabled;
         logging.level = self.settings_log_level.clone();
         logging.save_to_file = self.settings_log_file;
-        self.core.config.set_logging_config(logging);
+        self.core.config.set_logging_config(logging.clone());
+        if logging.enabled && logging.save_to_file {
+            let path = self.core.config.path().and_then(|path| {
+                path.parent()
+                    .map(|parent| parent.join("logs").join("vmix-utility.log"))
+            });
+            vmix_utility_core::logging::set_log_file(path);
+        } else {
+            vmix_utility_core::logging::set_log_file(None);
+        }
         if let Err(error) = self.core.config.save() {
             self.error = Some(error);
             return;
@@ -2247,10 +2265,16 @@ impl Shell {
     }
 
     fn open_logs_directory(&mut self) {
-        let Some(path) = self.core.config.path().and_then(|path| path.parent()) else {
+        let Some(path) = self
+            .core
+            .config
+            .path()
+            .and_then(|path| path.parent().map(|parent| parent.join("logs")))
+        else {
             self.error = Some(self.tr("Log directory is not available."));
             return;
         };
+        let _ = std::fs::create_dir_all(&path);
         if let Err(error) = open::that(path) {
             self.error = Some(error.to_string());
         }

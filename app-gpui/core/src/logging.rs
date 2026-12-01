@@ -7,6 +7,9 @@ use chrono::Local;
 use once_cell::sync::Lazy;
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 pub const LOG_BUFFER_CAPACITY: usize = 2000;
@@ -24,6 +27,21 @@ pub struct LogLine {
 pub static LOG_BUFFER: Lazy<Arc<Mutex<VecDeque<LogLine>>>> =
     Lazy::new(|| Arc::new(Mutex::new(VecDeque::with_capacity(LOG_BUFFER_CAPACITY))));
 
+static LOG_FILE: Lazy<Mutex<Option<File>>> = Lazy::new(|| Mutex::new(None));
+
+pub fn set_log_file(path: Option<PathBuf>) {
+    let mut guard = match LOG_FILE.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *guard = path.and_then(|path| {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        OpenOptions::new().create(true).append(true).open(path).ok()
+    });
+}
+
 pub fn record(source: &str, level: &str, message: &str) {
     let line = LogLine {
         timestamp: Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
@@ -35,7 +53,16 @@ pub fn record(source: &str, level: &str, message: &str) {
         if buffer.len() >= LOG_BUFFER_CAPACITY {
             buffer.pop_front();
         }
-        buffer.push_back(line);
+        buffer.push_back(line.clone());
+    }
+    if let Ok(mut guard) = LOG_FILE.lock() {
+        if let Some(file) = guard.as_mut() {
+            let _ = writeln!(
+                file,
+                "{} [{}] [{}] {}",
+                line.timestamp, line.level, line.source, line.message
+            );
+        }
     }
 }
 
