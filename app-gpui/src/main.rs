@@ -189,7 +189,19 @@ impl ListWindow {
             tokio::sync::mpsc::unbounded_channel::<Result<Vec<VmixVideoListInput>, String>>();
         runtime.spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                let refresh = core
+                    .config
+                    .connections()
+                    .into_iter()
+                    .find(|connection| connection.host == host)
+                    .map(|connection| connection.auto_refresh)
+                    .unwrap_or_default();
+                if refresh.enabled {
+                    tokio::time::sleep(Duration::from_millis(refresh.duration.max(100))).await;
+                } else {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    continue;
+                }
                 let result = core.connections.video_lists(&host, Some(port)).await;
                 if update_tx.send(result).is_err() {
                     break;
@@ -432,7 +444,19 @@ impl ListsWindow {
             tokio::sync::mpsc::unbounded_channel::<Result<Vec<VmixVideoListInput>, String>>();
         runtime.spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                let refresh = core
+                    .config
+                    .connections()
+                    .into_iter()
+                    .find(|connection| connection.host == host)
+                    .map(|connection| connection.auto_refresh)
+                    .unwrap_or_default();
+                if refresh.enabled {
+                    tokio::time::sleep(Duration::from_millis(refresh.duration.max(100))).await;
+                } else {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    continue;
+                }
                 let result = core.connections.video_lists(&host, Some(port)).await;
                 if update_tx.send(result).is_err() {
                     break;
