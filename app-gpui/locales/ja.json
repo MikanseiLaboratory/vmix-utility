@@ -363,5 +363,6 @@
   "This cannot be undone.": "この操作は取り消せません。",
   "All interfaces": "すべてのインターフェース",
   "Loopback": "ループバック",
-  "Resume": "再開"
+  "Resume": "再開",
+  "Update available: {version}": "v{version} が利用可能です"
 }

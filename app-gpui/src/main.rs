@@ -1376,6 +1376,10 @@ impl Shell {
                                 "v{version} is available.",
                                 &[("version", info.latest.clone())],
                             ));
+                            self.toast = Some(self.tr_args(
+                                "Update available: {version}",
+                                &[("version", info.latest.clone())],
+                            ));
                             self.update_url = Some(info.url);
                             self.update_download_url = info.download_url;
                             self.update_download_checksum = info.download_checksum;
