@@ -679,6 +679,8 @@ struct Shell {
     log_source_filter: String,
     log_follow: bool,
     log_visible_limit: usize,
+    log_paused: bool,
+    log_frozen: Vec<LogLine>,
     show_list_paths: bool,
     show_preset_paths: bool,
     logs_scroll: gpui_kit::UniformListScrollHandle,
@@ -1024,6 +1026,8 @@ impl Shell {
             log_source_filter: "all".to_string(),
             log_follow: true,
             log_visible_limit: 200,
+            log_paused: false,
+            log_frozen: Vec::new(),
             show_list_paths: false,
             show_preset_paths: false,
             logs_scroll: gpui_kit::UniformListScrollHandle::new(),
@@ -7805,7 +7809,12 @@ impl Shell {
             self.logs_scroll.scroll_to_bottom();
         }
         let query = self.log_search.read(cx).value().trim().to_lowercase();
-        let mut lines: Vec<LogLine> = snapshot(None, Some(2000))
+        let all_lines: Vec<LogLine> = if self.log_paused {
+            self.log_frozen.clone()
+        } else {
+            snapshot(None, Some(2000))
+        };
+        let mut lines: Vec<LogLine> = all_lines
             .into_iter()
             .filter(|line| {
                 let rank = |value: &str| match value.to_ascii_lowercase().as_str() {
@@ -7890,6 +7899,23 @@ impl Shell {
                         })),
                 )
             })
+            .child(
+                Button::new("toggle-log-pause")
+                    .when(self.log_paused, |button| button.primary())
+                    .when(!self.log_paused, |button| button.outline())
+                    .label(if self.log_paused {
+                        self.tr("Resume")
+                    } else {
+                        self.tr("Pause")
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if !this.log_paused {
+                            this.log_frozen = snapshot(None, Some(2000));
+                        }
+                        this.log_paused = !this.log_paused;
+                        cx.notify();
+                    })),
+            )
             .child(
                 Button::new("toggle-log-follow")
                     .when(self.log_follow, |button| button.primary())
