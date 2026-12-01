@@ -649,6 +649,7 @@ struct Shell {
     seek_slider: Entity<SliderState>,
     _seek_subscription: gpui_kit::Subscription,
     seek_dragging: bool,
+    last_scrub_seek: std::time::Instant,
     seek_preview_permille: Option<f32>,
     last_mark_in: Option<i64>,
     last_mark_out: Option<i64>,
@@ -774,6 +775,15 @@ impl Shell {
                     this.seek_dragging = true;
                     this.seek_preview_permille = Some(value.end());
                     cx.notify();
+                    if this.last_scrub_seek.elapsed() >= Duration::from_millis(120) {
+                        if let Some(video) = this.selected_video() {
+                            let target = (video.duration_ms as f32 * value.end().clamp(0.0, 1000.0)
+                                / 1000.0)
+                                .round() as i64;
+                            this.last_scrub_seek = std::time::Instant::now();
+                            this.seek_to_ms(target);
+                        }
+                    }
                 }
                 SliderEvent::Release(value) => {
                     this.seek_dragging = false;
@@ -984,6 +994,7 @@ impl Shell {
             seek_slider,
             _seek_subscription: seek_subscription,
             seek_dragging: false,
+            last_scrub_seek: std::time::Instant::now(),
             seek_preview_permille: None,
             last_mark_in: None,
             last_mark_out: None,
