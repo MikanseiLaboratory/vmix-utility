@@ -6423,12 +6423,33 @@ impl Shell {
                             })),
                     ),
             )
-            .child(
+            .child({
+                let status = self.http_status.clone().unwrap_or_default();
                 div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
                     .text_xs()
                     .text_color(p.muted_fg)
-                    .child(self.tr("HTTP server start/stop is applied on Save.")),
-            )
+                    .child(if status.running {
+                        self.tr_args(
+                            "Running on port {port}",
+                            &[("port", status.port.to_string())],
+                        )
+                    } else {
+                        self.tr("Stopped")
+                    })
+                    .children(
+                        status
+                            .urls
+                            .iter()
+                            .map(|url| div().text_xs().text_color(p.accent).child(url.clone())),
+                    )
+                    .when_some(status.last_error.clone(), |this, error| {
+                        this.child(div().text_xs().text_color(p.danger).child(error))
+                    })
+                    .child(self.tr("HTTP server start/stop is applied on Save."))
+            })
     }
 
     fn render_settings_logging(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -8112,7 +8133,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx.theme());
         let narrow = window.bounds().size.width < px(1000.);
-        let sidebar_width = px(238.);
+        let sidebar_width = if narrow { px(64.) } else { px(238.) };
         let production = self.tr("Production");
         let tools = self.tr("Tools");
         let system = self.tr("System");
@@ -8292,19 +8313,19 @@ impl Render for Shell {
                             .children(
                                 production_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, false, p, cx)),
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
                             )
-                            .child(section_label(tools.clone(), p))
+                            .when(!narrow, |this| this.child(section_label(tools.clone(), p)))
                             .children(
                                 tool_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, false, p, cx)),
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
                             )
-                            .child(section_label(system.clone(), p))
+                            .when(!narrow, |this| this.child(section_label(system.clone(), p)))
                             .children(
                                 system_items
                                     .iter()
-                                    .map(|index| self.nav_item(*index, false, p, cx)),
+                                    .map(|index| self.nav_item(*index, narrow, p, cx)),
                             )
                             .child(div().flex_1())
                             .child(

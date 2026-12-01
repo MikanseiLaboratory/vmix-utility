@@ -353,5 +353,7 @@
   "2. Start the server, then open the generated URL.": "2. サーバーを起動し、生成された URL を開きます。",
   "3. Use host to choose the vMix machine and input to highlight an input.": "3. host で vMix マシン、input でハイライトする入力を選びます。",
   "4. Add the URL to OBS or a browser as a Browser Source.": "4. OBS やブラウザのブラウザソースに URL を追加します。",
-  "Use custom function": "カスタム関数を使用"
+  "Use custom function": "カスタム関数を使用",
+  "Running on port {port}": "ポート {port} で稼働中",
+  "Stopped": "停止中"
 }
