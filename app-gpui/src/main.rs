@@ -82,6 +82,9 @@ const PAGE_MULTIVIEW: usize = 6;
 const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
+fn logo_path() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon-128.png")
+}
 const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
 
@@ -673,6 +676,7 @@ struct Shell {
     seek_dragging: bool,
     last_scrub_seek: std::time::Instant,
     seek_hold: Option<(String, i64, std::time::Instant)>,
+    seek_ms: Entity<InputState>,
     seek_preview_permille: Option<f32>,
     last_mark_in: Option<i64>,
     last_mark_out: Option<i64>,
@@ -1034,6 +1038,7 @@ impl Shell {
             seek_dragging: false,
             last_scrub_seek: std::time::Instant::now(),
             seek_hold: None,
+            seek_ms: cx.new(|cx| InputState::new(window, cx).placeholder("ms")),
             seek_preview_permille: None,
             last_mark_in: None,
             last_mark_out: None,
@@ -5859,6 +5864,25 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap_2()
+                                .child(div().w(px(110.)).child(Input::new(&self.seek_ms)))
+                                .child(
+                                    Button::new("seek-ms")
+                                        .outline()
+                                        .label(self.tr("Seek"))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let value = this.seek_ms.read(cx).value().trim().to_string();
+                                            if let Ok(ms) = value.parse::<i64>() {
+                                                this.seek_to_ms(ms);
+                                            }
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
                                 .flex_wrap()
                                 .child(
                                     Button::new("restart")
@@ -7144,20 +7168,9 @@ impl Shell {
                     .border_1()
                     .border_color(p.border)
                     .child(
-                        div()
+                        gpui_kit::img(logo_path())
                             .size(px(56.))
-                            .rounded_full()
-                            .bg(rgb(0x29a3e8))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .text_color(rgb(0xffffff))
-                                    .text_3xl()
-                                    .font_weight(gpui_kit::FontWeight::BOLD)
-                                    .child("V"),
-                            ),
+                            .rounded_xl(),
                     )
                     .child(
                         div()
@@ -8588,22 +8601,7 @@ impl Render for Shell {
                                     .px_2()
                                     .pb_4()
                                     .when(narrow, |this| this.justify_center())
-                                    .child(
-                                        div()
-                                            .size(px(30.))
-                                            .rounded_full()
-                                            .bg(rgb(0x29a3e8))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(
-                                                div()
-                                                    .text_color(rgb(0xffffff))
-                                                    .text_lg()
-                                                    .font_weight(gpui_kit::FontWeight::BOLD)
-                                                    .child("V"),
-                                            ),
-                                    )
+                                    .child(gpui_kit::img(logo_path()).size(px(30.)).rounded_lg())
                                     .when(!narrow, |this| {
                                         this.child(
                                             div()
