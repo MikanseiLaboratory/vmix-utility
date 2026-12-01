@@ -653,6 +653,7 @@ struct Shell {
     last_mark_in: Option<i64>,
     last_mark_out: Option<i64>,
     shortcut_defs: Vec<ShortcutDef>,
+    custom_shortcut: Option<ShortcutDef>,
     shortcut_search: Entity<InputState>,
     shortcut_visible_limit: usize,
     shortcut_category: String,
@@ -987,6 +988,7 @@ impl Shell {
             last_mark_in: None,
             last_mark_out: None,
             shortcut_defs: load_shortcut_defs(),
+            custom_shortcut: None,
             shortcut_search,
             shortcut_visible_limit: 60,
             shortcut_category: "all".to_string(),
@@ -2423,6 +2425,11 @@ impl Shell {
         self.shortcut_defs
             .iter()
             .find(|definition| &definition.name == name)
+            .or_else(|| {
+                self.custom_shortcut
+                    .as_ref()
+                    .filter(|definition| &definition.name == name)
+            })
     }
 
     fn shortcut_endpoint(&self) -> (String, u16) {
@@ -2906,7 +2913,32 @@ impl Shell {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .children(filtered.iter().take(self.shortcut_visible_limit).enumerate().map(|(index, definition)| {
+                                    .when(filtered.is_empty() && !query.is_empty(), |this| {
+                                        let name = query.clone();
+                                        this.child(
+                                            div()
+                                                .id("use-custom-shortcut")
+                                                .mb_2()
+                                                .px_3()
+                                                .py_2()
+                                                .rounded_md()
+                                                .bg(p.accent.alpha(0.12))
+                                                .text_color(p.accent)
+                                                .text_sm()
+                                                .cursor_pointer()
+                                                .child(format!("{}: {}", self.tr("Use custom function"), name))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.custom_shortcut = Some(ShortcutDef {
+                                                        name: name.clone(),
+                                                        description: this.tr("Custom function"),
+                                                        parameters: None,
+                                                    });
+                                                    this.selected_shortcut = Some(name.clone());
+                                                    this.shortcut_params.clear();
+                                                    cx.notify();
+                                                })),
+                                        )
+                                    })                                    .children(filtered.iter().take(self.shortcut_visible_limit).enumerate().map(|(index, definition)| {
                                         let name = definition.name.clone();
                                         let selected = self.selected_shortcut.as_deref()
                                             == Some(definition.name.as_str());
