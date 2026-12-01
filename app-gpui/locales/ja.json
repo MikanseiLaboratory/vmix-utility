@@ -355,5 +355,7 @@
   "4. Add the URL to OBS or a browser as a Browser Source.": "4. OBS やブラウザのブラウザソースに URL を追加します。",
   "Use custom function": "カスタム関数を使用",
   "Running on port {port}": "ポート {port} で稼働中",
-  "Stopped": "停止中"
+  "Stopped": "停止中",
+  "Input renamed": "Input名を変更しました",
+  "Input deleted": "Inputを削除しました"
 }

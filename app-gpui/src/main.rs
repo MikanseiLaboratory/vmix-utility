@@ -1683,6 +1683,7 @@ impl Shell {
         if name.is_empty() {
             return;
         }
+        let toast = self.tr("Input renamed");
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -1693,6 +1694,7 @@ impl Shell {
                             host,
                             result: Ok(inputs),
                         });
+                        let _ = tx.send(AppEvent::Toast(toast.clone()));
                     }
                     Err(error) => {
                         let _ = tx.send(AppEvent::Error(error));
@@ -1736,6 +1738,7 @@ impl Shell {
 
     fn remove_input(&mut self, host: String, port: u16, key: String) {
         self.deleting_input_key = None;
+        let toast = self.tr("Input deleted");
         let core = Arc::clone(&self.core);
         let tx = self.tx.clone();
         self.runtime.spawn(async move {
@@ -1746,6 +1749,7 @@ impl Shell {
                             host,
                             result: Ok(inputs),
                         });
+                        let _ = tx.send(AppEvent::Toast(toast.clone()));
                     }
                     Err(error) => {
                         let _ = tx.send(AppEvent::Error(error));
