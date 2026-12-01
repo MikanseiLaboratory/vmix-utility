@@ -674,6 +674,7 @@ struct Shell {
     _seek_subscription: gpui_kit::Subscription,
     seek_dragging: bool,
     last_scrub_seek: std::time::Instant,
+    seek_hold: Option<(String, i64, std::time::Instant)>,
     seek_preview_permille: Option<f32>,
     last_mark_in: Option<i64>,
     last_mark_out: Option<i64>,
@@ -1030,6 +1031,7 @@ impl Shell {
             _seek_subscription: seek_subscription,
             seek_dragging: false,
             last_scrub_seek: std::time::Instant::now(),
+            seek_hold: None,
             seek_preview_permille: None,
             last_mark_in: None,
             last_mark_out: None,
@@ -1251,6 +1253,18 @@ impl Shell {
                         if !valid {
                             self.selected_video_key =
                                 runtime.videos.first().map(|video| video.key.clone());
+                        }
+                        let mut runtime = runtime;
+                        if let Some((key, position, until)) = self.seek_hold.clone() {
+                            if std::time::Instant::now() < until {
+                                if let Some(video) =
+                                    runtime.videos.iter_mut().find(|video| video.key == key)
+                                {
+                                    video.position_ms = position;
+                                }
+                            } else {
+                                self.seek_hold = None;
+                            }
                         }
                         self.vmix_runtime = Some(runtime);
                     }
@@ -1984,6 +1998,11 @@ impl Shell {
         };
         let port = self.selected_port();
         let target = position_ms.max(0);
+        self.seek_hold = Some((
+            key.clone(),
+            target,
+            std::time::Instant::now() + Duration::from_millis(1600),
+        ));
         if let Some(runtime) = &mut self.vmix_runtime {
             if let Some(video) = runtime.videos.iter_mut().find(|video| video.key == key) {
                 video.position_ms = target;
