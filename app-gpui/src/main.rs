@@ -633,6 +633,7 @@ impl Render for ListsWindow {
 
 struct Shell {
     core: Arc<Core>,
+    appearance_sub: Option<gpui_kit::Subscription>,
     runtime: Arc<tokio::runtime::Runtime>,
     tx: UnboundedSender<AppEvent>,
     nav: usize,
@@ -966,8 +967,9 @@ impl Shell {
             }
         });
 
-        Self {
+        let mut shell = Self {
             core,
+            appearance_sub: None,
             runtime,
             tx,
             nav: PAGE_CONNECTIONS,
@@ -1082,7 +1084,19 @@ impl Shell {
             blank_generating: false,
             http_status: None,
             multiview_input: None,
-        }
+        };
+        shell.appearance_sub = Some(cx.observe_window_appearance(window, |this, _window, cx| {
+            if this.core.config.settings().theme == AppThemeMode::Auto {
+                let mode = if matches!(cx.window_appearance(), WindowAppearance::Dark) {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                };
+                Theme::change(mode, None, cx);
+                cx.notify();
+            }
+        }));
+        shell
     }
 
     fn handle_event(&mut self, event: AppEvent) {
