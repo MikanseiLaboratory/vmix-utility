@@ -170,7 +170,12 @@ fn run_tray(ready: mpsc::SyncSender<bool>) {
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quit"));
         TRAY_MENU.store(menu.0 as isize, Ordering::Relaxed);
 
-        let icon = match LoadIconW(None, IDI_APPLICATION) {
+        let icon = match LoadIconW(
+            Some(HINSTANCE(instance.0)),
+            windows::core::PCWSTR(1 as *const u16),
+        )
+        .or_else(|_| LoadIconW(None, IDI_APPLICATION))
+        {
             Ok(icon) => icon,
             Err(error) => {
                 eprintln!("tray: LoadIconW failed: {error:?}");
