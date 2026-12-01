@@ -6562,6 +6562,60 @@ impl Shell {
                                         .w(px(220.))
                                         .child(Input::new(&self.settings_http_bind)),
                                 ),
+                        )
+                        .child(
+                            div().flex().flex_wrap().gap_1().children(
+                                std::iter::once(("0.0.0.0".to_string(), self.tr("All interfaces")))
+                                    .chain(std::iter::once((
+                                        "127.0.0.1".to_string(),
+                                        self.tr("Loopback"),
+                                    )))
+                                    .chain(
+                                        self.interfaces
+                                            .iter()
+                                            .filter(|interface| interface.is_up)
+                                            .map(|interface| {
+                                                (
+                                                    interface.ip_address.clone(),
+                                                    format!(
+                                                        "{} ({})",
+                                                        interface.ip_address, interface.name
+                                                    ),
+                                                )
+                                            }),
+                                    )
+                                    .map(|(address, label)| {
+                                        let selected =
+                                            self.settings_http_bind.read(cx).value().trim()
+                                                == address;
+                                        let address_for_click = address.clone();
+                                        div()
+                                            .id(format!("bind-{address}"))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(if selected {
+                                                p.accent
+                                            } else {
+                                                p.border
+                                            })
+                                            .bg(if selected { p.selection } else { p.muted_bg })
+                                            .text_xs()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.settings_http_bind.update(cx, |state, cx| {
+                                                    state.set_value(
+                                                        address_for_click.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                                cx.notify();
+                                            }))
+                                            .child(label)
+                                    }),
+                            ),
                         ),
                 ),
             )

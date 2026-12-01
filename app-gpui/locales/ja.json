@@ -360,5 +360,7 @@
   "Input deleted": "Inputを削除しました",
   "Delete input?": "Inputを削除しますか？",
   "This removes {title} from vMix.": "{title} を vMix から削除します。",
-  "This cannot be undone.": "この操作は取り消せません。"
+  "This cannot be undone.": "この操作は取り消せません。",
+  "All interfaces": "すべてのインターフェース",
+  "Loopback": "ループバック"
 }
