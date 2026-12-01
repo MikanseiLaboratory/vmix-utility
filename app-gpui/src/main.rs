@@ -672,6 +672,7 @@ struct Shell {
     seek_frame: Entity<InputState>,
     mark_frame: Entity<InputState>,
     seek_slider: Entity<SliderState>,
+    seek_slider_max: i64,
     _seek_subscription: gpui_kit::Subscription,
     seek_dragging: bool,
     last_scrub_seek: std::time::Instant,
@@ -806,35 +807,7 @@ impl Shell {
                 .step(1.0)
                 .default_value(0.0)
         });
-        let seek_subscription = cx.subscribe(
-            &seek_slider,
-            |this, _emitter, event: &SliderEvent, cx| match event {
-                SliderEvent::Change(value) => {
-                    this.seek_dragging = true;
-                    this.seek_preview_permille = Some(value.end());
-                    cx.notify();
-                    if this.last_scrub_seek.elapsed() >= Duration::from_millis(120) {
-                        if let Some(video) = this.selected_video() {
-                            let target = (video.duration_ms as f32 * value.end().clamp(0.0, 1000.0)
-                                / 1000.0)
-                                .round() as i64;
-                            this.last_scrub_seek = std::time::Instant::now();
-                            this.seek_to_ms(target);
-                        }
-                    }
-                }
-                SliderEvent::Release(value) => {
-                    this.seek_dragging = false;
-                    let permille = value.end().clamp(0.0, 1000.0);
-                    if let Some(video) = this.selected_video() {
-                        let target = (video.duration_ms as f32 * permille / 1000.0).round() as i64;
-                        this.seek_to_ms(target);
-                    }
-                    this.seek_preview_permille = None;
-                    cx.notify();
-                }
-            },
-        );
+        let seek_subscription = Self::subscribe_seek_slider(&seek_slider, cx);
         let settings_ip = cx
             .new(|cx| InputState::new(window, cx).default_value(settings.default_vmix_ip.clone()));
         let settings_port = cx.new(|cx| {
@@ -1034,6 +1007,7 @@ impl Shell {
             seek_frame,
             mark_frame,
             seek_slider,
+            seek_slider_max: 0,
             _seek_subscription: seek_subscription,
             seek_dragging: false,
             last_scrub_seek: std::time::Instant::now(),
@@ -1995,6 +1969,41 @@ impl Shell {
             .videos
             .iter()
             .find(|video| &video.key == key)
+    }
+
+    fn subscribe_seek_slider(
+        slider: &Entity<SliderState>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Subscription {
+        cx.subscribe(
+            slider,
+            |this, _emitter, event: &SliderEvent, cx| match event {
+                SliderEvent::Change(value) => {
+                    this.seek_dragging = true;
+                    this.seek_preview_permille = Some(value.end());
+                    if this.last_scrub_seek.elapsed() >= Duration::from_millis(120) {
+                        if let Some(video) = this.selected_video() {
+                            let target = (video.duration_ms as f32 * value.end().clamp(0.0, 1000.0)
+                                / 1000.0)
+                                .round() as i64;
+                            this.last_scrub_seek = std::time::Instant::now();
+                            this.seek_to_ms(target);
+                        }
+                    }
+                    cx.notify();
+                }
+                SliderEvent::Release(value) => {
+                    this.seek_dragging = false;
+                    let permille = value.end().clamp(0.0, 1000.0);
+                    if let Some(video) = this.selected_video() {
+                        let target = (video.duration_ms as f32 * permille / 1000.0).round() as i64;
+                        this.seek_to_ms(target);
+                    }
+                    this.seek_preview_permille = None;
+                    cx.notify();
+                }
+            },
+        )
     }
 
     fn seek_to_ms(&mut self, position_ms: i64) {
@@ -5732,7 +5741,7 @@ impl Shell {
                 let running = video.state == "Running";
                 let display_position = if self.seek_dragging {
                     self.seek_preview_permille
-                        .map(|value| (duration as f32 * value / 1000.0) as i64)
+                        .map(|value| value as i64)
                         .unwrap_or(position)
                 } else {
                     position
