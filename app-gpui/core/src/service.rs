@@ -192,6 +192,54 @@ impl Core {
         Ok(())
     }
 
+    pub async fn micro_step(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        key: &str,
+        frames: i64,
+    ) -> Result<(), String> {
+        let video = self.read_video(host, port, key).await?;
+        let frame_ms = 1000.0 / 30.0;
+        let target = (video.position_ms as f64 + frames as f64 * frame_ms)
+            .clamp(0.0, video.duration_ms.max(0) as f64) as i64;
+        self.seek(host, port, key, target).await?;
+
+        // Play a fraction of a frame at 0.25x so vMix advances inside the
+        // current keyframe instead of snapping back to it.
+        if frames != 0 {
+            let mut rate = HashMap::new();
+            rate.insert("Input".to_string(), key.to_string());
+            rate.insert("Value".to_string(), "0.25".to_string());
+            let _ = self
+                .connections
+                .send_function(host, port, "SetRate", &rate)
+                .await;
+            let mut play = HashMap::new();
+            play.insert("Input".to_string(), key.to_string());
+            let _ = self
+                .connections
+                .send_function(host, port, "Play", &play)
+                .await;
+            tokio::time::sleep(std::time::Duration::from_millis(
+                (frame_ms / 0.25).round() as u64
+            ))
+            .await;
+            let _ = self
+                .connections
+                .send_function(host, port, "Pause", &play)
+                .await;
+            let mut normal = HashMap::new();
+            normal.insert("Input".to_string(), key.to_string());
+            normal.insert("Value".to_string(), "1".to_string());
+            let _ = self
+                .connections
+                .send_function(host, port, "SetRate", &normal)
+                .await;
+        }
+        Ok(())
+    }
+
     async fn read_video(
         &self,
         host: &str,

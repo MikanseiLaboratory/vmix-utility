@@ -1973,12 +1973,27 @@ impl Shell {
     }
 
     fn step_frames(&mut self, delta: i64) {
-        let Some(video) = self.selected_video() else {
+        let Some(host) = self.selected_host.clone() else {
             return;
         };
-        let frame = millis_to_frame(video.position_ms, NOMINAL_FRAME_RATE);
-        let target = clamp_frame(frame + delta, video.duration_ms, NOMINAL_FRAME_RATE);
-        self.seek_to_ms(frame_to_millis(target, NOMINAL_FRAME_RATE));
+        let Some(key) = self.selected_video_key.clone() else {
+            return;
+        };
+        let port = self.selected_port();
+        let core = Arc::clone(&self.core);
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            match core.micro_step(&host, Some(port), &key, delta).await {
+                Ok(()) => {
+                    tokio::time::sleep(Duration::from_millis(140)).await;
+                    let runtime = core.connections.runtime_state(&host, Some(port)).await;
+                    let _ = tx.send(AppEvent::Runtime(runtime));
+                }
+                Err(error) => {
+                    let _ = tx.send(AppEvent::Error(error));
+                }
+            }
+        });
     }
 
     fn seek_to_frame(&mut self, cx: &mut Context<Self>) {
