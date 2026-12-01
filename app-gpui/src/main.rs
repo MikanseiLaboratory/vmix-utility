@@ -1057,7 +1057,11 @@ impl Shell {
             settings_http_bind,
             settings_theme: settings.theme.clone(),
             settings_density: settings.ui_density.clone(),
-            settings_locale: settings.locale.clone(),
+            settings_locale: if settings.locale.is_empty() {
+                "system".to_string()
+            } else {
+                settings.locale.clone()
+            },
             settings_apply_pending: false,
             i18n,
             show_add_connection: false,
@@ -2257,7 +2261,11 @@ impl Shell {
             default_vmix_port: port,
             theme: self.settings_theme.clone(),
             ui_density: self.settings_density.clone(),
-            locale: self.settings_locale.clone(),
+            locale: if self.settings_locale == "system" {
+                String::new()
+            } else {
+                self.settings_locale.clone()
+            },
             http_server_enabled: self.settings_http_enabled,
             http_server_port: http_port,
             http_server_bind: bind,
