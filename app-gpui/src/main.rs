@@ -656,6 +656,7 @@ struct Shell {
     selected_shortcut: Option<String>,
     shortcut_params: Vec<ShortcutParam>,
     shortcut_input_search: Entity<InputState>,
+    shortcut_manual_input: Entity<InputState>,
     shortcut_new_key: Entity<InputState>,
     shortcut_target_key: Option<String>,
     recent_shortcut_inputs: Vec<String>,
@@ -749,6 +750,8 @@ impl Shell {
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search functions")));
         let shortcut_input_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Search inputs")));
+        let shortcut_manual_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Input key / number")));
         let shortcut_new_key =
             cx.new(|cx| InputState::new(window, cx).placeholder(i18n.tr("Parameter key")));
         let log_search =
@@ -987,6 +990,7 @@ impl Shell {
             selected_shortcut: Some("PreviewInput".to_string()),
             shortcut_params: Vec::new(),
             shortcut_input_search,
+            shortcut_manual_input,
             shortcut_new_key,
             shortcut_target_key: None,
             recent_shortcut_inputs: Vec::new(),
@@ -1045,18 +1049,36 @@ impl Shell {
         match event {
             AppEvent::Statuses(statuses) => {
                 self.statuses = statuses;
-                let selection_exists = self
+                let selected_status = self
                     .selected_host
                     .as_ref()
-                    .map(|host| self.statuses.iter().any(|status| &status.host == host))
+                    .and_then(|host| self.statuses.iter().find(|status| &status.host == host));
+                let selected_connected = selected_status
+                    .map(|status| status.status == "Connected")
                     .unwrap_or(false);
-                if !selection_exists {
-                    self.selected_host = self.statuses.first().map(|status| status.host.clone());
-                    self.inputs.clear();
-                    self.video_lists.clear();
-                    self.vmix_runtime = None;
-                    self.selected_video_key = None;
-                    self.shortcut_target_key = None;
+                let has_connected = self
+                    .statuses
+                    .iter()
+                    .any(|status| status.status == "Connected");
+                if selected_status.is_none() || (!selected_connected && has_connected) {
+                    let next = self
+                        .statuses
+                        .iter()
+                        .find(|status| status.status == "Connected")
+                        .or_else(|| self.statuses.first())
+                        .map(|status| status.host.clone());
+                    if next != self.selected_host {
+                        self.selected_host = next;
+                        self.inputs.clear();
+                        self.video_lists.clear();
+                        self.vmix_runtime = None;
+                        self.selected_video_key = None;
+                        self.shortcut_target_key = None;
+                        self.load_inputs();
+                        if self.nav == PAGE_LISTS {
+                            self.load_video_lists();
+                        }
+                    }
                 }
                 if self.nav == PAGE_SEEKER {
                     self.load_runtime();
@@ -1117,11 +1139,16 @@ impl Shell {
                             self.inputs = inputs;
                             self.editing_inputs
                                 .retain(|key, _| self.inputs.iter().any(|input| &input.key == key));
-                            if self.shortcut_target_key.as_deref().map_or(true, |key| {
-                                !self.inputs.iter().any(|input| input.key == key)
-                            }) {
-                                self.shortcut_target_key =
-                                    self.inputs.first().map(|input| input.key.clone());
+                            if let Some(key) = self.shortcut_target_key.clone() {
+                                let is_special = matches!(
+                                    key.as_str(),
+                                    "0" | "-1" | "Dynamic1" | "Dynamic2" | "Dynamic3" | "Dynamic4"
+                                );
+                                if !is_special && !self.inputs.iter().any(|input| input.key == key)
+                                {
+                                    self.shortcut_target_key =
+                                        self.inputs.first().map(|input| input.key.clone());
+                                }
                             }
                         }
                         Err(error) => self.error = Some(error),
@@ -1476,6 +1503,72 @@ impl Shell {
             .and_then(|host| self.statuses.iter().find(|status| &status.host == host))
             .map(|status| status.port)
             .unwrap_or(8088)
+    }
+
+    fn switch_host(&mut self, host: String, cx: &mut Context<Self>) {
+        if self.selected_host.as_deref() == Some(host.as_str()) {
+            return;
+        }
+        self.selected_host = Some(host);
+        self.inputs.clear();
+        self.video_lists.clear();
+        self.vmix_runtime = None;
+        self.selected_video_key = None;
+        self.shortcut_target_key = None;
+        self.editing_inputs.clear();
+        self.load_inputs();
+        if self.nav == PAGE_LISTS {
+            self.load_video_lists();
+        }
+        if self.nav == PAGE_SEEKER {
+            self.load_runtime();
+        }
+        cx.notify();
+    }
+
+    fn connection_selector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx.theme());
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(self.statuses.iter().map(|status| {
+                let host = status.host.clone();
+                let selected = self.selected_host.as_deref() == Some(status.host.as_str());
+                let online = status.status == "Connected";
+                let label = if status.label.is_empty() {
+                    status.host.clone()
+                } else {
+                    status.label.clone()
+                };
+                div()
+                    .id(format!("host-select-{host}-{}", status.port))
+                    .max_w(px(170.))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(if selected { p.accent } else { p.border })
+                    .bg(if selected { p.selection } else { p.muted_bg })
+                    .text_xs()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .truncate()
+                    .cursor_pointer()
+                    .when(!selected, |this| this.hover(move |style| style.bg(p.hover)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.switch_host(host.clone(), cx);
+                    }))
+                    .child(div().size_2().rounded_full().bg(if online {
+                        p.success
+                    } else {
+                        p.danger
+                    }))
+                    .child(label)
+            }))
     }
 
     fn load_inputs(&self) {
@@ -2193,12 +2286,12 @@ impl Shell {
                         host,
                         result: Ok(inputs),
                     });
+                    let _ = tx.send(AppEvent::Toast(success_message.clone()));
                 }
                 Err(error) => {
                     let _ = tx.send(AppEvent::Error(error));
                 }
             }
-            let _ = tx.send(AppEvent::Toast(success_message.clone()));
         });
     }
 
@@ -2287,6 +2380,11 @@ impl Shell {
         else {
             return;
         };
+        let existing: HashMap<String, (Entity<InputState>, i8)> = self
+            .shortcut_params
+            .iter()
+            .map(|param| (param.key.clone(), (param.value.clone(), param.operator)))
+            .collect();
         let value_placeholder = self.tr("Value");
         self.shortcut_params = def
             .parameters
@@ -2295,23 +2393,28 @@ impl Shell {
             .iter()
             .filter(|key| key.as_str() != "Input")
             .map(|key| {
-                let value =
-                    cx.new(|cx| InputState::new(window, cx).placeholder(value_placeholder.clone()));
-                ShortcutParam {
-                    key: key.clone(),
-                    value,
-                    operator: 0,
+                if let Some((value, operator)) = existing.get(key) {
+                    ShortcutParam {
+                        key: key.clone(),
+                        value: value.clone(),
+                        operator: *operator,
+                    }
+                } else {
+                    let value = cx.new(|cx| {
+                        InputState::new(window, cx).placeholder(value_placeholder.clone())
+                    });
+                    ShortcutParam {
+                        key: key.clone(),
+                        value,
+                        operator: 0,
+                    }
                 }
             })
             .collect();
         self.selected_shortcut = Some(def.name);
-        if self.shortcut_target_key.is_none() {
-            self.shortcut_target_key = self.inputs.first().map(|input| input.key.clone());
-        }
         self.toast = None;
         self.error = None;
     }
-
     fn current_shortcut(&self) -> Option<&ShortcutDef> {
         let name = self.selected_shortcut.as_ref()?;
         self.shortcut_defs
@@ -2613,6 +2716,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.connection_selector(cx))
             .child(
                 div()
                     .px_3()
@@ -2911,7 +3015,33 @@ impl Shell {
                                         }),
                                     ),
                             )
-                            .child(Input::new(&self.shortcut_input_search))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .child(Input::new(&self.shortcut_manual_input)),
+                                    )
+                                    .child(
+                                        Button::new("apply-manual-shortcut-input")
+                                            .outline()
+                                            .label(self.tr("Use"))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let value = this
+                                                    .shortcut_manual_input
+                                                    .read(cx)
+                                                    .value()
+                                                    .trim()
+                                                    .to_string();
+                                                this.shortcut_target_key =
+                                                    if value.is_empty() { None } else { Some(value) };
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )                            .child(Input::new(&self.shortcut_input_search))
                             .child(
                                 div()
                                     .id("shortcut-input-pane-list")
@@ -4555,6 +4685,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.connection_selector(cx))
             .children(
                 [
                     ("number", "#".to_string()),
@@ -4904,6 +5035,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.connection_selector(cx))
             .child(
                 div()
                     .px_3()
@@ -5204,6 +5336,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.connection_selector(cx))
             .child(
                 div()
                     .px_3()
@@ -5737,7 +5870,7 @@ impl Shell {
         } else {
             self.tr("Black")
         };
-        let actions = div();
+        let actions = div().child(self.connection_selector(cx));
 
         div()
             .flex()
@@ -6968,6 +7101,11 @@ impl Shell {
         let multiviewer_enabled = self.core.config.settings().multiviewer_enabled;
         let host = self.selected_host.clone().unwrap_or_default();
         let bind = self.core.config.settings().http_server_bind;
+        let port = if status.port == 0 {
+            self.core.config.settings().http_server_port
+        } else {
+            status.port
+        };
         let base = if status.running && !status.urls.is_empty() {
             if bind != "0.0.0.0" {
                 status
@@ -6990,14 +7128,18 @@ impl Shell {
             } else {
                 &bind
             };
-            format!("http://{url_host}:{}", status.port)
+            format!("http://{url_host}:{port}")
         };
         let query = if host.is_empty() {
             String::new()
         } else if let Some(input) = &self.multiview_input {
-            format!("?host={host}&input={input}")
+            format!(
+                "?host={}&input={}",
+                urlencoding::encode(&host),
+                urlencoding::encode(input)
+            )
         } else {
-            format!("?host={host}")
+            format!("?host={}", urlencoding::encode(&host))
         };
         let url = format!("{}/multiview{}", base.trim_end_matches('/'), query);
         let copy_url = url.clone();
@@ -7021,6 +7163,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.connection_selector(cx))
             .child(
                 Button::new("refresh-server")
                     .ghost()
@@ -7288,7 +7431,7 @@ impl Shell {
             self.logs_scroll.scroll_to_bottom();
         }
         let query = self.log_search.read(cx).value().trim().to_lowercase();
-        let mut lines: Vec<LogLine> = snapshot(None, Some(500))
+        let mut lines: Vec<LogLine> = snapshot(None, Some(2000))
             .into_iter()
             .filter(|line| {
                 let rank = |value: &str| match value.to_ascii_lowercase().as_str() {
@@ -7368,7 +7511,7 @@ impl Shell {
                         .outline()
                         .label(self.tr("Show more"))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.log_visible_limit = (this.log_visible_limit + 200).min(500);
+                            this.log_visible_limit = (this.log_visible_limit + 200).min(2000);
                             cx.notify();
                         })),
                 )
@@ -7647,6 +7790,13 @@ fn friendly_error_text(i18n: &I18n, raw: &str) -> String {
         return i18n.tr("Could not open the window.");
     }
     i18n.tr("The operation failed. Open Details for the technical message.")
+}
+
+fn is_special_shortcut_target(key: &str) -> bool {
+    matches!(
+        key,
+        "0" | "-1" | "Dynamic1" | "Dynamic2" | "Dynamic3" | "Dynamic4"
+    )
 }
 
 fn shortcut_category(name: &str) -> &'static str {

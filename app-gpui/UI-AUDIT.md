@@ -354,3 +354,21 @@ A fresh source audit found several earlier batch claims were not actually in
 - Selected shortcut rows no longer lose highlight on hover.
 - Shortcut categories: All/Transition/Playback/Overlay/Input/Output/Audio/Other.
 - Guleruun credited for logo design, not UI/UX.
+
+## Audit batch 27 (v2.5 parity regression sweep)
+
+Fixed: special Shortcut targets no longer reset to the first Input; selected host
+prefers a Connected host; host selectors added to Shortcut/Input/List/Seeker/Blank/
+Multiview; switching host clears VideoLists and reloads; Input sort buttons;
+Shortcut categories/manual Input/None/parameter preservation; Shortcut no-host
+refusal and special-target Tally refusal; Blank success toast only after refresh;
+Blank toast names background; Logs window 2000 lines; Multiview port fallback and
+query encoding; disabled List guard; persistent errors; hover no longer overwrites
+selection; Guleruun credited for logo design.
+
+Remaining v2.5 parity gaps found by full audit: Seeker micro-step/keyframe
+correction/live scrub/ms slider/optimistic hold, Shortcut free-form function and
+Script/Tally/Key batch actions, Input loading/delete modal/toasts, List collapse,
+per-connection refresh presets, Settings NIC/list/status, About build info links,
+file logging, update prompt/tray item, narrow nav collapse, Auto theme live
+follow, i18n fallback, and non-Windows tray.

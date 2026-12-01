@@ -343,5 +343,9 @@
   "Overlay": "オーバーレイ",
   "Output": "出力",
   "Audio": "オーディオ",
-  "Other": "その他"
+  "Other": "その他",
+  "{count} Blank inputs created ({background})": "{count} 個の Blank（{background}）を作成しました",
+  "Input key / number": "Input キー / 番号",
+  "Tally is unavailable for this target.": "このターゲットではTallyを開けません。",
+  "Select a vMix connection first.": "先にvMix接続を選択してください。"
 }
