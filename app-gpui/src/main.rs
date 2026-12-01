@@ -82,9 +82,6 @@ const PAGE_MULTIVIEW: usize = 6;
 const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
-fn logo_path() -> String {
-    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo.png").replace('\\', "/")
-}
 const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
 
