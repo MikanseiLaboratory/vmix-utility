@@ -1968,9 +1968,16 @@ impl Shell {
 
     fn seek_to_frame(&mut self, cx: &mut Context<Self>) {
         let text = self.seek_frame.read(cx).value().trim().to_string();
-        let Ok(frame) = text.parse::<i64>() else {
-            self.error = Some(self.tr("Enter a valid frame number."));
-            return;
+        let frame = if text.is_empty() {
+            self.selected_video()
+                .map(|video| millis_to_frame(video.position_ms, NOMINAL_FRAME_RATE))
+                .unwrap_or(0)
+        } else {
+            let Ok(frame) = text.parse::<i64>() else {
+                self.error = Some(self.tr("Enter a valid frame number."));
+                return;
+            };
+            frame
         };
         let Some(video) = self.selected_video() else {
             return;
@@ -2034,9 +2041,16 @@ impl Shell {
             return;
         }
         let text = self.mark_frame.read(cx).value().trim().to_string();
-        let Ok(frame) = text.parse::<i64>() else {
-            self.error = Some(self.tr("Enter a valid frame number."));
-            return;
+        let frame = if text.is_empty() {
+            self.selected_video()
+                .map(|video| millis_to_frame(video.position_ms, NOMINAL_FRAME_RATE))
+                .unwrap_or(0)
+        } else {
+            let Ok(frame) = text.parse::<i64>() else {
+                self.error = Some(self.tr("Enter a valid frame number."));
+                return;
+            };
+            frame
         };
         let Some(host) = self.selected_host.clone() else {
             return;
