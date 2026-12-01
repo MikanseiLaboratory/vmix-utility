@@ -3677,6 +3677,44 @@ impl Shell {
                                                                     .child(self.tr("Copy")),
                                                             )
                                                             .child(
+                                                                {
+                                                                    let script = url
+                                                                        .split_once('?')
+                                                                        .map(|(_, query)| query.to_string())
+                                                                        .unwrap_or_default();
+                                                                    div()
+                                                                        .id(format!("copy-script-batch-{index}"))
+                                                                        .px_2()
+                                                                        .py_1()
+                                                                        .rounded_md()
+                                                                        .bg(p.muted_bg)
+                                                                        .text_color(p.text)
+                                                                        .cursor_pointer()
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.copy_text(script.clone(), cx);
+                                                                            cx.notify();
+                                                                        }))
+                                                                        .child(self.tr("Script"))
+                                                                },
+                                                            )
+                                                            .child(
+                                                                {
+                                                                    let key = input.key.clone();
+                                                                    div()
+                                                                        .id(format!("copy-key-batch-{index}"))
+                                                                        .px_2()
+                                                                        .py_1()
+                                                                        .rounded_md()
+                                                                        .bg(p.muted_bg)
+                                                                        .text_color(p.text)
+                                                                        .cursor_pointer()
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.copy_text(key.clone(), cx);
+                                                                            cx.notify();
+                                                                        }))
+                                                                        .child(self.tr("Key"))
+                                                                },
+                                                            )                                                            .child(
                                                                 Button::new(format!("send-batch-{index}"))
                                                                     .ghost()
                                                                     .icon(IconName::Send)
