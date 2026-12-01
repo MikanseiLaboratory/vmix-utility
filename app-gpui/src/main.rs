@@ -82,6 +82,9 @@ const PAGE_MULTIVIEW: usize = 6;
 const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
+fn logo_path() -> String {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo.png").replace('\\', "/")
+}
 const MAX_TOTAL_INPUTS: usize = 999;
 const PAGE_LOGS: usize = 7;
 
@@ -2752,6 +2755,8 @@ impl Shell {
                     .child(format!("{host}:{port}")),
             );
         div()
+            .flex_1()
+            .min_h(px(0.))
             .flex()
             .flex_col()
             .gap_4()
@@ -2762,13 +2767,16 @@ impl Shell {
             ))
             .child(
                 div()
+                    .flex_1()
+                    .min_h(px(0.))
                     .flex()
                     .gap_3()
-                    .items_start()
+                    .items_stretch()
                     .child(
                         div()
                             .w(px(300.))
-                            .h(px(520.))
+                            .h_full()
+                            .min_h(px(360.))
                             .flex()
                             .flex_col()
                             .gap_2()
@@ -2938,7 +2946,8 @@ impl Shell {
                     .child(
                         div()
                             .w(px(250.))
-                            .h(px(520.))
+                            .h_full()
+                            .min_h(px(360.))
                             .flex()
                             .flex_col()
                             .gap_2()
@@ -3124,7 +3133,8 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .h(px(520.))
+                            .h_full()
+                            .min_h(px(360.))
                             .id("shortcut-builder")
                             .overflow_y_scroll()
                             .flex()
@@ -6715,6 +6725,21 @@ impl Shell {
         let p = palette(cx.theme());
         let links = [
             (
+                "Report issues",
+                "https://github.com/MikanseiLaboratory/vmix-utility/issues",
+                IconName::TriangleAlert,
+            ),
+            (
+                "Documentation",
+                "https://github.com/MikanseiLaboratory/vmix-utility#readme",
+                IconName::FileText,
+            ),
+            (
+                "Contribute",
+                "https://github.com/MikanseiLaboratory/vmix-utility/blob/master/CONTRIBUTING.md",
+                IconName::GitBranch,
+            ),
+            (
                 "GitHub repository",
                 "https://github.com/MikanseiLaboratory/vmix-utility",
                 IconName::Code,
@@ -6773,15 +6798,17 @@ impl Shell {
                     .child(
                         div()
                             .size(px(56.))
-                            .rounded_xl()
-                            .bg(p.accent)
+                            .rounded_full()
+                            .bg(rgb(0x29a3e8))
                             .flex()
                             .items_center()
                             .justify_center()
                             .child(
-                                Icon::new(IconName::Activity)
-                                    .size(px(30.))
-                                    .text_color(p.accent_fg),
+                                div()
+                                    .text_color(rgb(0xffffff))
+                                    .text_3xl()
+                                    .font_weight(gpui_kit::FontWeight::BOLD)
+                                    .child("V"),
                             ),
                     )
                     .child(
@@ -6830,6 +6857,47 @@ impl Shell {
                     ),
             )
             .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .rounded_xl()
+                    .bg(p.glass)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("App information")),
+                    )
+                    .child(
+                        div()
+                            .grid()
+                            .grid_cols(2)
+                            .gap_2()
+                            .text_sm()
+                            .child(self.tr("Version"))
+                            .child(format!("v{}", env!("CARGO_PKG_VERSION")))
+                            .child(self.tr("Build"))
+                            .child(if cfg!(debug_assertions) {
+                                "debug".to_string()
+                            } else {
+                                "release".to_string()
+                            })
+                            .child(self.tr("Platform"))
+                            .child(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH))
+                            .child(self.tr("Config folder"))
+                            .child(
+                                self.core
+                                    .config
+                                    .path()
+                                    .and_then(|path| path.parent().map(|p| p.display().to_string()))
+                                    .unwrap_or_else(|| "-".to_string()),
+                            ),
+                    ),
+            )            .child(
                 div()
                     .flex()
                     .flex_col()
@@ -7194,6 +7262,42 @@ impl Shell {
                 self.tr("Browser multiviewer for the selected vMix host."),
                 actions,
             ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_4()
+                    .rounded_xl()
+                    .bg(p.glass)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(self.tr("Multiview setup")),
+                    )
+                    .child(
+                        div().text_sm().text_color(p.muted_fg).child(
+                            self.tr("1. Enable the HTTP server and Multiviewer in Settings."),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(p.muted_fg)
+                            .child(self.tr("2. Start the server, then open the generated URL.")),
+                    )
+                    .child(div().text_sm().text_color(p.muted_fg).child(self.tr(
+                        "3. Use host to choose the vMix machine and input to highlight an input.",
+                    )))
+                    .child(
+                        div().text_sm().text_color(p.muted_fg).child(
+                            self.tr("4. Add the URL to OBS or a browser as a Browser Source."),
+                        ),
+                    ),
+            )
             .when(!multiviewer_enabled, |this| {
                 this.child(
                     div()
@@ -8117,15 +8221,17 @@ impl Render for Shell {
                                     .child(
                                         div()
                                             .size(px(30.))
-                                            .rounded_lg()
-                                            .bg(p.accent)
+                                            .rounded_full()
+                                            .bg(rgb(0x29a3e8))
                                             .flex()
                                             .items_center()
                                             .justify_center()
                                             .child(
-                                                Icon::new(IconName::Activity)
-                                                    .size(px(18.))
-                                                    .text_color(p.accent_fg),
+                                                div()
+                                                    .text_color(rgb(0xffffff))
+                                                    .text_lg()
+                                                    .font_weight(gpui_kit::FontWeight::BOLD)
+                                                    .child("V"),
                                             ),
                                     )
                                     .when(!narrow, |this| {
