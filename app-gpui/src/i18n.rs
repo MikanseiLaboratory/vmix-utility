@@ -80,16 +80,16 @@ impl I18n {
         });
 
         let system_code = sys_locale::get_locale()
-            .unwrap_or_else(|| "en".to_string())
+            .unwrap_or_else(|| "ja".to_string())
             .split(['-', '_'])
             .next()
-            .unwrap_or("en")
+            .unwrap_or("ja")
             .to_string();
         let resolved = if preferred.is_empty() || preferred == "system" {
             if locales.iter().any(|locale| locale.code == system_code) {
                 system_code
             } else {
-                "en".to_string()
+                "ja".to_string()
             }
         } else {
             preferred.to_string()
@@ -97,7 +97,7 @@ impl I18n {
         let resolved = if locales.iter().any(|locale| locale.code == resolved) {
             resolved
         } else {
-            "en".to_string()
+            "ja".to_string()
         };
 
         Self {
@@ -109,10 +109,10 @@ impl I18n {
     pub fn set_locale(&mut self, requested: &str) {
         let code = if requested == "system" {
             sys_locale::get_locale()
-                .unwrap_or_else(|| "en".to_string())
+                .unwrap_or_else(|| "ja".to_string())
                 .split(['-', '_'])
                 .next()
-                .unwrap_or("en")
+                .unwrap_or("ja")
                 .to_string()
         } else {
             requested.to_string()
