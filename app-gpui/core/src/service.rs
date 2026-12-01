@@ -153,12 +153,43 @@ impl Core {
         key: &str,
         position_ms: i64,
     ) -> Result<(), String> {
+        let target = position_ms.max(0);
         let mut params = HashMap::new();
         params.insert("Input".to_string(), key.to_string());
-        params.insert("Value".to_string(), position_ms.max(0).to_string());
+        params.insert("Value".to_string(), (target + 1).to_string());
         self.connections
             .send_function(host, port, "SetPosition", &params)
-            .await
+            .await?;
+
+        // vMix snaps SetPosition to the nearest keyframe. Correct the
+        // remaining offset in the requested direction a few times.
+        for _ in 0..3 {
+            tokio::time::sleep(std::time::Duration::from_millis(90)).await;
+            let Ok(actual) = self.read_video(host, port, key).await else {
+                break;
+            };
+            let difference = target - actual.position_ms;
+            if difference.abs() <= 40 {
+                break;
+            }
+            let relative = format!(
+                "{}{}",
+                if difference > 0 { "+=" } else { "-=" },
+                difference.abs()
+            );
+            let mut params = HashMap::new();
+            params.insert("Input".to_string(), key.to_string());
+            params.insert("Value".to_string(), relative);
+            if self
+                .connections
+                .send_function(host, port, "SetPosition", &params)
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     async fn read_video(
