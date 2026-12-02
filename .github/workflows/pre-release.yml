@@ -9,6 +9,8 @@ on:
 
 jobs:
   publish-tauri-prerelease:
+    # GPUI v3 tags use the GPUI workflows; do not run the legacy Tauri build.
+    if: ${{ !startsWith(github.ref_name, 'v3') }}
     permissions:
       contents: write
     strategy:
