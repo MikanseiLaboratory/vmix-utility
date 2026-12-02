@@ -89,6 +89,14 @@ fn logo_path() -> std::path::PathBuf {
             if adjacent.exists() {
                 return adjacent;
             }
+            // macOS bundles keep non-code resources in Contents/Resources, so the
+            // icon cannot sit next to the executable without breaking codesign.
+            if let Some(contents) = parent.parent() {
+                let bundled = contents.join("Resources").join("icon-128.png");
+                if bundled.exists() {
+                    return bundled;
+                }
+            }
         }
     }
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon-128.png")
