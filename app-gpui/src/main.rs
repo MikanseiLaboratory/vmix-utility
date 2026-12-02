@@ -4424,11 +4424,11 @@ impl Shell {
                             .child(div().px_2().py_1().rounded_md().bg(p.muted_bg).child(
                                 if connected {
                                     format!(
-                                        "PGM {} / PVW {}",
+                                        "PGM {} / PRV {}",
                                         status.active_input, status.preview_input
                                     )
                                 } else {
-                                    "PGM -- / PVW --".to_string()
+                                    "PGM -- / PRV --".to_string()
                                 },
                             )),
                     )
