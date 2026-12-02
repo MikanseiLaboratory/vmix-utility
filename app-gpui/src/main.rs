@@ -83,6 +83,14 @@ const PAGE_SETTINGS: usize = 8;
 const PAGE_ABOUT: usize = 9;
 const PAGE_BLANK: usize = 2;
 fn logo_path() -> std::path::PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            let adjacent = parent.join("icon-128.png");
+            if adjacent.exists() {
+                return adjacent;
+            }
+        }
+    }
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon-128.png")
 }
 const MAX_TOTAL_INPUTS: usize = 999;
