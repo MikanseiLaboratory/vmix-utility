@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, memo, useRef, useEffect, useTransition, forwardRef, useImperativeHandle, type ComponentType, type HTMLAttributes } from 'react';
+import { useState, useMemo, useCallback, memo, useRef, useEffect, useTransition, forwardRef, type ComponentType, type HTMLAttributes } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -9,13 +9,15 @@ import { FixedSizeList, type ListChildComponentProps, type FixedSizeListProps } 
 import ConnectionSelector from '../components/ConnectionSelector';
 import ValueOperatorSelect from '../components/ValueOperatorSelect';
 import { composeValue, encodeValue, splitOperator, type ValueOperator } from '../utils/queryValue';
+import Accordion from '@mui/material/Accordion';
+import AccordionDetails from '@mui/material/AccordionDetails';
+import AccordionSummary from '@mui/material/AccordionSummary';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonGroup from '@mui/material/ButtonGroup';
 import Chip from '@mui/material/Chip';
-import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
 import IconButton from '@mui/material/IconButton';
@@ -40,7 +42,6 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import OpenInBrowserIcon from '@mui/icons-material/OpenInBrowser';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import shortcuts from '../assets/shortcuts.json';
 
 interface VmixInput {
@@ -91,8 +92,6 @@ const VirtualizedInputList = FixedSizeList as unknown as ComponentType<
   FixedSizeListProps<VirtualizedInputItemData>
 >;
 
-const FUNCTION_NAME_COMMIT_MS = 400;
-const MAX_SHORTCUT_SUGGESTIONS = 50;
 /** Extra scrollable space after the last row so the toast does not cover TRY/Copy. */
 const LIST_BOTTOM_PADDING_PX = 48;
 
@@ -117,135 +116,85 @@ const VirtualizedListInnerElement = forwardRef<HTMLDivElement, HTMLAttributes<HT
   }
 );
 
-interface FunctionNameFieldHandle {
-  commitAndGet: () => string;
-}
 
-interface FunctionNameFieldProps {
-  value: string;
-  onChange: (name: string) => void;
-  shortcutsData: ShortcutData[];
-  label: string;
-  paramsLabel: string;
-}
-
-const FunctionNameField = memo(forwardRef<FunctionNameFieldHandle, FunctionNameFieldProps>(
-  function FunctionNameField({ value, onChange, shortcutsData, label, paramsLabel }, ref) {
-    const [draft, setDraft] = useState(value);
-    const draftRef = useRef(draft);
-    draftRef.current = draft;
-    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    useEffect(() => {
-      setDraft(value);
-    }, [value]);
-
-    const commit = useCallback((name: string) => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
-      onChange(name);
-    }, [onChange]);
-
-    const scheduleCommit = useCallback((name: string) => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-      debounceRef.current = setTimeout(() => {
-        debounceRef.current = null;
-        onChange(name);
-      }, FUNCTION_NAME_COMMIT_MS);
-    }, [onChange]);
-
-    useEffect(() => () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-    }, []);
-
-    useImperativeHandle(ref, () => ({
-      commitAndGet: () => {
-        const name = draftRef.current;
-        commit(name);
-        return name;
-      },
-    }), [commit]);
-
-    const filterOptions = useCallback((options: ShortcutData[], state: { inputValue: string }) => {
-      const term = state.inputValue.trim().toLowerCase();
-      if (!term) {
-        return [];
-      }
-
-      const results: ShortcutData[] = [];
-      for (const shortcut of options) {
-        if (shortcut.Name.toLowerCase().includes(term)) {
-          results.push(shortcut);
-          if (results.length >= MAX_SHORTCUT_SUGGESTIONS) {
-            break;
-          }
-        }
-      }
-      return results;
-    }, []);
-
-    return (
-      <Autocomplete
-        freeSolo
-        options={shortcutsData}
-        getOptionLabel={(option) => (typeof option === 'string' ? option : option.Name)}
-        inputValue={draft}
-        onInputChange={(_event, newInputValue, reason) => {
-          if (reason !== 'input' && reason !== 'clear') {
-            return;
-          }
-          setDraft(newInputValue);
-          scheduleCommit(newInputValue);
-        }}
-        onChange={(_event, newValue) => {
-          if (newValue && typeof newValue !== 'string') {
-            setDraft(newValue.Name);
-            commit(newValue.Name);
-          }
-        }}
-        filterOptions={filterOptions}
-        renderInput={(params) => (
-          <TextField
-            {...params}
-            label={label}
-            size="small"
-            sx={{ width: '220px', flexShrink: 0 }}
-            onBlur={() => {
-              if (draftRef.current !== value) {
-                commit(draftRef.current);
-              }
-            }}
-          />
-        )}
-        renderOption={(props, option) => (
-          <Box component="li" {...props}>
-            <Box>
-              <Typography variant="body2" fontWeight="bold">
-                {option.Name}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {option.Description}
-              </Typography>
-              {option.Parameters ? (
-                <Typography variant="caption" color="text.secondary" display="block">
-                  {paramsLabel} {option.Parameters.join(', ')}
-                </Typography>
-              ) : null}
-            </Box>
-          </Box>
-        )}
-      />
-    );
+function buildShortcutUrl(connection: string, input: Input): string {
+  if (!connection) return '';
+  let url = `http://${connection}:8088/api?Function=${input.functionName}`;
+  for (const param of input.queryParams) {
+    // Relative values (`+=1000`) must be percent-encoded here: a literal
+    // `+=` is decoded to a space and vMix answers "Invalid Parameters".
+    url += `&${param.key}=${encodeValue(param.value, param.operator)}`;
   }
-));
+  return url;
+}
 
-FunctionNameField.displayName = 'FunctionNameField';
+function buildShortcutScript(input: Input): string {
+  let script = `Function=${input.functionName}`;
+  for (const param of input.queryParams) {
+    // The Script API takes the raw value (`Value=+=1000`), not a URL.
+    script += `&${param.key}=${composeValue(param.value, param.operator)}`;
+  }
+  return script;
+}
+
+type InputPickerItemData = {
+  inputs: Input[];
+  vmixInputsByNumber: Map<number, VmixInput>;
+  selectedId: number | null;
+  onSelect: (inputId: number) => void;
+  spacing: ReturnType<typeof getDensitySpacing>;
+};
+
+const InputPickerItem = memo((props: ListChildComponentProps<InputPickerItemData>) => {
+  const { index, style, data } = props;
+  const { inputs, vmixInputsByNumber, selectedId, onSelect, spacing } = data;
+  const input = inputs[index];
+  const vmixInput = vmixInputsByNumber.get(input.number);
+  const isSelected = input.id === selectedId;
+  const name = vmixInput?.short_title || vmixInput?.title || '';
+
+  return (
+    <div style={style}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: spacing.spacing,
+          px: spacing.listItemPadding * 2,
+          py: spacing.listItemPadding * 0.5,
+          minHeight: spacing.itemHeight,
+          boxSizing: 'border-box',
+          bgcolor: isSelected ? 'action.selected' : 'transparent',
+          cursor: 'pointer',
+          '&:hover': { bgcolor: isSelected ? 'action.selected' : 'action.hover' },
+        }}
+        onClick={() => onSelect(input.id)}
+      >
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ minWidth: 26, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+        >
+          {input.number}
+        </Typography>
+        <Typography
+          variant="body2"
+          noWrap
+          title={name}
+          sx={{ minWidth: 0, fontSize: spacing.fontSize, lineHeight: spacing.lineHeight }}
+        >
+          {name}
+        </Typography>
+      </Box>
+    </div>
+  );
+});
+
+InputPickerItem.displayName = 'InputPickerItem';
+
+const InputPickerList = FixedSizeList as unknown as ComponentType<
+  FixedSizeListProps<InputPickerItemData>
+>;
 
 // Virtualized row component for react-window
 const VirtualizedInputItem = memo((props: ListChildComponentProps<VirtualizedInputItemData>) => {
@@ -256,32 +205,12 @@ const VirtualizedInputItem = memo((props: ListChildComponentProps<VirtualizedInp
   const isLastItem = index === filteredInputs.length - 1;
   const isSpecialInput = input.id < 0;
   const isHighlighted = lastClickedInputId === input.id;
-  const generateUrl = useCallback((input: Input) => {
-    if (!selectedConnection) return '';
-    
-    let url = `http://${selectedConnection}:8088/api?Function=${input.functionName}`;
-    
-    if (input.queryParams.length > 0) {
-      for (const param of input.queryParams) {
-        // Relative values (`+=1000`) must be percent-encoded here: a literal
-        // `+=` is decoded to a space and vMix answers "Invalid Parameters".
-        url += `&${param.key}=${encodeValue(param.value, param.operator)}`;
-      }
-    }
-    
-    return url;
-  }, [selectedConnection]);
+  const generateUrl = useCallback(
+    (input: Input) => buildShortcutUrl(selectedConnection, input),
+    [selectedConnection],
+  );
 
-  const generateScript = useCallback((input: Input) => {
-    let script = `Function=${input.functionName}`;
-    if (input.queryParams.length > 0) {
-      for (const param of input.queryParams) {
-        // The Script API takes the raw value (`Value=+=1000`), not a URL.
-        script += `&${param.key}=${composeValue(param.value, param.operator)}`;
-      }
-    }
-    return script;
-  }, []);
+  const generateScript = useCallback((input: Input) => buildShortcutScript(input), []);
 
   const openTallyInBrowser = useCallback(async (e: React.MouseEvent, input: Input) => {
     e.stopPropagation();
@@ -518,7 +447,6 @@ const ShortcutGenerator = () => {
   // Process shortcuts data
   const shortcutsData: ShortcutData[] = Array.isArray(shortcuts) ? shortcuts : [];
   
-  const functionNameFieldRef = useRef<FunctionNameFieldHandle>(null);
   const { inputs: vmixStatusInputs, connections } = useVMixStatus();
   
   // Use optimized connection selection hook
@@ -606,16 +534,17 @@ const ShortcutGenerator = () => {
   const { toast, showToast, hideToast } = useToast();
   const [inputTypeFilter, setInputTypeFilter] = useState<string>('All');
   
-  // Collapse states
-  const [functionConfigExpanded, setFunctionConfigExpanded] = useState(true);
-  const [specialInputsExpanded, setSpecialInputsExpanded] = useState(true);
-  
-  // Highlighted input state
+  // Selected target input (also used as the row highlight)
   const [lastClickedInputId, setLastClickedInputId] = useState<number | null>(null);
 
-  // List container ref and height state
-  const listContainerRef = useRef<HTMLDivElement>(null);
-  const [listHeight, setListHeight] = useState(600);
+  // Pane filters
+  const [functionSearch, setFunctionSearch] = useState('');
+  const [inputSearch, setInputSearch] = useState('');
+  const [functionVisibleLimit, setFunctionVisibleLimit] = useState(60);
+
+  // Height of the virtualized input picker
+  const pickerContainerRef = useRef<HTMLDivElement>(null);
+  const [pickerHeight, setPickerHeight] = useState(420);
   
   // Shared function configuration
   const [sharedFunctionName, setSharedFunctionName] = useState('PreviewInput');
@@ -757,7 +686,7 @@ const ShortcutGenerator = () => {
 
   // Apply queries from scraper data
   const handleApplyQueries = useCallback(() => {
-    const activeFunctionName = functionNameFieldRef.current?.commitAndGet() ?? sharedFunctionName;
+    const activeFunctionName = sharedFunctionName;
     if (!activeFunctionName) {
       showToast(t('shortcut.selectFunctionFirst'), 'error');
       return;
@@ -846,15 +775,64 @@ const ShortcutGenerator = () => {
     return counts;
   }, [regularInputs, vmixInputsByNumber]);
   
-  // Combine inputs based on collapse states
-  const filteredInputs = useMemo(() => {
-    const result = [];
-    if (specialInputsExpanded) {
-      result.push(...specialInputs);
-    }
-    result.push(...filteredRegularInputs);
-    return result;
-  }, [specialInputs, filteredRegularInputs, specialInputsExpanded]);
+  // Special targets first, then the type-filtered inputs
+  const filteredInputs = useMemo(
+    () => [...specialInputs, ...filteredRegularInputs],
+    [specialInputs, filteredRegularInputs],
+  );
+
+  // Function catalog filtered by the search box
+  const filteredFunctions = useMemo(() => {
+    const term = functionSearch.trim().toLowerCase();
+    if (!term) return shortcutsData;
+    return shortcutsData.filter(shortcut =>
+      shortcut.Name.toLowerCase().includes(term)
+      || (shortcut.Description ?? '').toLowerCase().includes(term),
+    );
+  }, [shortcutsData, functionSearch]);
+
+  const visibleFunctions = useMemo(
+    () => filteredFunctions.slice(0, functionVisibleLimit),
+    [filteredFunctions, functionVisibleLimit],
+  );
+
+  // Input picker rows filtered by the input search box
+  const pickerInputs = useMemo(() => {
+    const term = inputSearch.trim().toLowerCase();
+    if (!term) return filteredRegularInputs;
+    return filteredRegularInputs.filter(input => {
+      const vmixInput = vmixInputsByNumber.get(input.number);
+      const name = `${vmixInput?.title ?? ''} ${vmixInput?.short_title ?? ''}`.toLowerCase();
+      return name.includes(term)
+        || input.number.toString().includes(term)
+        || (vmixInput?.key ?? '').toLowerCase().includes(term);
+    });
+  }, [filteredRegularInputs, inputSearch, vmixInputsByNumber]);
+
+  // Target of the builder: the highlighted row, otherwise the first input
+  const selectedInput = useMemo(() => {
+    return filteredInputs.find(input => input.id === lastClickedInputId)
+      ?? filteredRegularInputs[0]
+      ?? filteredInputs[0]
+      ?? null;
+  }, [filteredInputs, filteredRegularInputs, lastClickedInputId]);
+
+  const selectedVmixInput = selectedInput
+    ? vmixInputsByNumber.get(selectedInput.number)
+    : undefined;
+  const isSelectedSpecial = (selectedInput?.id ?? 0) < 0;
+  const selectedInputLabel = selectedInput
+    ? (isSelectedSpecial
+        ? selectedInput.title.replace(`${selectedInput.functionName} to `, '')
+        : t('shortcut.inputLine', {
+            num: selectedInput.number,
+            name: selectedVmixInput?.short_title || selectedVmixInput?.title || t('shortcut.unknownInput'),
+          }))
+    : t('shortcut.selectInputHint');
+  const selectedUrl = selectedInput && selectedConnection
+    ? buildShortcutUrl(selectedConnection, selectedInput)
+    : '';
+  const selectedScript = selectedInput ? buildShortcutScript(selectedInput) : '';
 
   const generateParamsObject = useCallback((input: Input) => {
     const params: { [key: string]: string } = {};
@@ -880,47 +858,116 @@ const ShortcutGenerator = () => {
     }
   }, [selectedConnection, generateParamsObject, showToast, t]);
   
-  // Handle input click to set highlight
+  // Handle input click to set the builder target and row highlight
   const handleInputClick = useCallback((inputId: number) => {
     setLastClickedInputId(inputId);
   }, []);
 
-  // Calculate list height based on container size
+  const copySelectedUrl = useCallback(() => {
+    if (!selectedUrl) return;
+    void navigator.clipboard.writeText(selectedUrl);
+    showToast(t('shortcut.urlCopied'));
+  }, [selectedUrl, showToast, t]);
+
+  const copySelectedScript = useCallback(() => {
+    if (!selectedScript) return;
+    void navigator.clipboard.writeText(selectedScript);
+    showToast(t('shortcut.scriptCopied'));
+  }, [selectedScript, showToast, t]);
+
+  const copySelectedKey = useCallback(() => {
+    if (!selectedVmixInput?.key) {
+      showToast(t('shortcut.inputKeyNotFound'), 'error');
+      return;
+    }
+    void navigator.clipboard.writeText(selectedVmixInput.key);
+    showToast(t('shortcut.inputKeyCopied'));
+  }, [selectedVmixInput, showToast, t]);
+
+  const openSelectedTally = useCallback(() => {
+    if (!selectedInput || isSelectedSpecial || !selectedConnection) return;
+    const inputKey = selectedInput.queryParams.find(param => param.key === 'Input')?.value;
+    if (!inputKey) {
+      showToast(t('shortcut.inputKeyNotFound'), 'error');
+      return;
+    }
+    void openUrl(`http://${selectedConnection}:8088/tally/?key=${inputKey}`)
+      .then(() => showToast(t('shortcut.tallyOpened'), 'info'))
+      .catch(error => {
+        console.error('Failed to open tally URL:', error);
+        showToast(t('shortcut.tallyOpenFailed'), 'error');
+      });
+  }, [selectedInput, isSelectedSpecial, selectedConnection, showToast, t]);
+
+  const trySelected = useCallback(() => {
+    if (!selectedInput) return;
+    void tryCommand(selectedInput);
+  }, [selectedInput, tryCommand]);
+
+  const batchItemData = useMemo(() => ({
+    filteredInputs,
+    vmixInputsByNumber,
+    selectedConnection,
+    showToast,
+    onTryCommand: tryCommand,
+    lastClickedInputId: selectedInput?.id ?? null,
+    onInputClick: handleInputClick,
+    spacing,
+    t,
+  }), [filteredInputs, vmixInputsByNumber, selectedConnection, showToast, tryCommand, selectedInput?.id, handleInputClick, spacing, t]);
+
+  const pickerItemData = useMemo(() => ({
+    inputs: pickerInputs,
+    vmixInputsByNumber,
+    selectedId: selectedInput?.id ?? null,
+    onSelect: handleInputClick,
+    spacing,
+  }), [pickerInputs, vmixInputsByNumber, selectedInput?.id, handleInputClick, spacing]);
+
+  // Measure the input picker so react-window can fill the pane
   useEffect(() => {
-    const updateListHeight = () => {
-      if (listContainerRef.current) {
-        const height = listContainerRef.current.clientHeight;
-        setListHeight(height);
-      }
+    const element = pickerContainerRef.current;
+    if (!element) return;
+
+    const updatePickerHeight = () => {
+      setPickerHeight(element.clientHeight);
     };
 
-    updateListHeight();
-    window.addEventListener('resize', updateListHeight);
-    
-    // Use ResizeObserver for more accurate size tracking
-    const resizeObserver = new ResizeObserver(updateListHeight);
-    if (listContainerRef.current) {
-      resizeObserver.observe(listContainerRef.current);
-    }
+    updatePickerHeight();
+    window.addEventListener('resize', updatePickerHeight);
+    const resizeObserver = new ResizeObserver(updatePickerHeight);
+    resizeObserver.observe(element);
 
     return () => {
-      window.removeEventListener('resize', updateListHeight);
+      window.removeEventListener('resize', updatePickerHeight);
       resizeObserver.disconnect();
     };
-  }, [functionConfigExpanded, specialInputsExpanded, connections.length]);
+  }, [connections.length, selectedConnection]);
+
+  const specialChipLabels = [
+    t('shortcut.specialNone'),
+    t('shortcut.specialPreview'),
+    t('shortcut.specialProgram'),
+    t('shortcut.specialDynamic1'),
+    t('shortcut.specialDynamic2'),
+    t('shortcut.specialDynamic3'),
+    t('shortcut.specialDynamic4'),
+  ];
+  const selectedFunctionParams = shortcutsData.find(s => s.Name === sharedFunctionName)?.Parameters ?? null;
 
   return (
-    <Box sx={{ 
+    <Box sx={{
       p: spacing.cardPadding * 3,
       height: '100%',
       display: 'flex',
       flexDirection: 'column',
+      gap: spacing.spacing * 2,
       overflow: 'hidden',
       boxSizing: 'border-box'
     }}>
-      <Paper sx={{ p: spacing.cardPadding, mb: spacing.spacing * 2, flexShrink: 0 }}>
-        {/* Connection and Filter Row */}
-        <Box sx={{ display: 'flex', gap: spacing.spacing * 2, alignItems: 'flex-start', flexWrap: 'wrap', mb: spacing.spacing * 2 }}>
+      {/* Connection and filter */}
+      <Paper sx={{ p: spacing.cardPadding, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', gap: spacing.spacing * 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <ConnectionSelector
             selectedConnection={selectedConnection}
             onConnectionChange={setSelectedConnection}
@@ -951,13 +998,13 @@ const ShortcutGenerator = () => {
         </Box>
 
         {connections.length === 0 ? (
-          <Alert severity="info" sx={{ mb: spacing.spacing }}>
+          <Alert severity="info" sx={{ mt: spacing.spacing }}>
             {t('shortcut.noConnectionsAlert')}
           </Alert>
         ) : null}
 
         {vmixInputs.length === 0 && selectedConnection ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="text.secondary" sx={{ mt: spacing.spacing }}>
             {t('shortcut.loadingInputs')}
           </Typography>
         ) : null}
@@ -973,459 +1020,684 @@ const ShortcutGenerator = () => {
           </Typography>
         </Paper>
       ) : (
-        <>
-          {/* Shared Function Configuration */}
-          <Paper sx={{ p: spacing.cardPadding * 1.5, mb: spacing.spacing * 2, flexShrink: 0 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: spacing.spacing }}>
-              <Typography variant={spacing.headerVariant} sx={{ fontSize: spacing.fontSize === '0.7rem' ? '0.9rem' : '1.1rem' }}>
-                {t('shortcut.functionConfig')}
-              </Typography>
-              <IconButton
-                size={spacing.iconSize}
-                onClick={() => {
-                  startTransition(() => setFunctionConfigExpanded(prev => !prev));
-                }}
-              >
-                {functionConfigExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              </IconButton>
-            </Box>
-            
-            <Collapse in={functionConfigExpanded}>
-            {/* Function Name with Apply queries button */}
-            <Box sx={{ mb: spacing.spacing, display: 'flex', alignItems: 'center', gap: spacing.spacing, flexWrap: 'wrap' }}>
-              <FunctionNameField
-                ref={functionNameFieldRef}
-                value={sharedFunctionName}
-                onChange={setSharedFunctionName}
-                shortcutsData={shortcutsData}
-                label={t('shortcut.functionName')}
-                paramsLabel={t('shortcut.paramsLabel')}
+        <Box sx={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          gap: spacing.spacing * 2,
+          alignItems: 'stretch',
+        }}>
+          {/* Functions */}
+          <Paper
+            variant="outlined"
+            sx={{
+              width: 300,
+              flexShrink: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            <Box sx={{
+              px: spacing.cardPadding * 1.5,
+              py: spacing.cardPadding,
+              display: 'flex',
+              alignItems: 'center',
+              gap: spacing.spacing,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              flexShrink: 0,
+            }}>
+              <Typography variant={spacing.headerVariant}>{t('shortcut.functionPane')}</Typography>
+              <Box sx={{ flex: 1 }} />
+              <Chip
+                size="small"
+                color="primary"
+                variant="outlined"
+                label={sharedFunctionName || t('shortcut.specialNone')}
+                sx={{ maxWidth: 140 }}
               />
-              
+              <Chip size="small" variant="outlined" label={t('shortcut.rows', { count: filteredFunctions.length })} />
+            </Box>
+
+            <Box sx={{ p: spacing.spacing, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+              <TextField
+                fullWidth
+                size="small"
+                value={functionSearch}
+                onChange={(e) => setFunctionSearch(e.target.value)}
+                placeholder={t('shortcut.searchFunctions')}
+                sx={{ mt: spacing.spacing }}
+              />
+            </Box>
+
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+              {visibleFunctions.map((shortcut) => {
+                const isActive = shortcut.Name === sharedFunctionName;
+                return (
+                  <Box
+                    key={shortcut.Name}
+                    onClick={() => setSharedFunctionName(shortcut.Name)}
+                    sx={{
+                      px: spacing.listItemPadding * 2,
+                      py: spacing.listItemPadding,
+                      cursor: 'pointer',
+                      bgcolor: isActive ? 'action.selected' : 'transparent',
+                      '&:hover': { bgcolor: isActive ? 'action.selected' : 'action.hover' },
+                    }}
+                  >
+                    <Typography
+                      variant="body2"
+                      fontWeight={isActive ? 600 : 400}
+                      noWrap
+                      title={shortcut.Name}
+                      sx={{ fontSize: spacing.fontSize, lineHeight: spacing.lineHeight }}
+                    >
+                      {shortcut.Name}
+                    </Typography>
+                    {shortcut.Description && shortcut.Description !== shortcut.Name ? (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        noWrap
+                        display="block"
+                        title={shortcut.Description}
+                      >
+                        {shortcut.Description}
+                      </Typography>
+                    ) : null}
+                  </Box>
+                );
+              })}
+              {filteredFunctions.length === 0 ? (
+                <Box sx={{ p: spacing.spacing }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: spacing.spacing }}>
+                    {t('shortcut.noFunctionMatch')}
+                  </Typography>
+                  {functionSearch.trim() ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      fullWidth
+                      onClick={() => setSharedFunctionName(functionSearch.trim())}
+                    >
+                      {t('shortcut.customFunctionUse', { name: functionSearch.trim() })}
+                    </Button>
+                  ) : null}
+                </Box>
+              ) : null}
+            </Box>
+
+            {filteredFunctions.length > visibleFunctions.length ? (
+              <Box sx={{ p: spacing.spacing, borderTop: '1px solid', borderColor: 'divider', textAlign: 'center', flexShrink: 0 }}>
+                <Button size="small" onClick={() => setFunctionVisibleLimit(limit => limit + 150)}>
+                  {t('shortcut.showMoreFunctions')}
+                </Button>
+              </Box>
+            ) : null}
+          </Paper>
+
+          {/* Inputs */}
+          <Paper
+            variant="outlined"
+            sx={{
+              width: 260,
+              flexShrink: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            <Box sx={{
+              px: spacing.cardPadding * 1.5,
+              py: spacing.cardPadding,
+              display: 'flex',
+              alignItems: 'center',
+              gap: spacing.spacing,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              flexShrink: 0,
+            }}>
+              <Typography variant={spacing.headerVariant}>{t('shortcut.inputPane')}</Typography>
+              <Box sx={{ flex: 1 }} />
+              <Chip size="small" variant="outlined" label={t('shortcut.inputsCount', { count: pickerInputs.length })} />
+            </Box>
+
+            <Box sx={{ p: spacing.spacing, display: 'flex', flexWrap: 'wrap', gap: spacing.spacing * 0.5, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+              {specialInputs.map((special, index) => {
+                const isActive = selectedInput?.id === special.id;
+                return (
+                  <Chip
+                    key={special.id}
+                    size="small"
+                    label={specialChipLabels[index] ?? special.title}
+                    color={isActive ? 'primary' : 'default'}
+                    variant={isActive ? 'filled' : 'outlined'}
+                    onClick={() => handleInputClick(special.id)}
+                  />
+                );
+              })}
+            </Box>
+
+            <Box sx={{ p: spacing.spacing, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+              <TextField
+                fullWidth
+                size="small"
+                value={inputSearch}
+                onChange={(e) => setInputSearch(e.target.value)}
+                placeholder={t('shortcut.searchInputs')}
+              />
+            </Box>
+
+            <Box ref={pickerContainerRef} sx={{ flex: 1, minHeight: 0 }}>
+              {pickerInputs.length > 0 ? (
+                <InputPickerList
+                  width="100%"
+                  height={pickerHeight}
+                  itemCount={pickerInputs.length}
+                  itemSize={spacing.itemHeight + 8}
+                  itemData={pickerItemData}
+                >
+                  {InputPickerItem}
+                </InputPickerList>
+              ) : (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: 'block', p: spacing.spacing, lineHeight: spacing.lineHeight }}
+                >
+                  {inputSearch ? t('shortcut.noInputMatch') : t('shortcut.selectInputHint')}
+                </Typography>
+              )}
+            </Box>
+          </Paper>
+
+          {/* Builder */}
+          <Paper
+            variant="outlined"
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+            }}
+          >
+            <Box sx={{
+              px: spacing.cardPadding * 1.5,
+              py: spacing.cardPadding,
+              display: 'flex',
+              alignItems: 'center',
+              gap: spacing.spacing,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              flexShrink: 0,
+            }}>
+              <Typography variant={spacing.headerVariant}>{t('shortcut.builderPane')}</Typography>
+              <Box sx={{ flex: 1 }} />
               <Button
                 variant="outlined"
                 size="small"
                 onClick={handleApplyQueries}
-                disabled={!sharedFunctionName || !shortcutsData.find(s => s.Name === sharedFunctionName)?.Parameters}
-                sx={{ flexShrink: 0 }}
+                disabled={!sharedFunctionName || !selectedFunctionParams}
               >
                 {t('shortcut.applyQueries')}
               </Button>
-              
-              {/* Quick Function Selection - compact chips */}
-              <Box sx={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: spacing.spacing * 0.3, 
-                flex: 1, 
-                minWidth: 0,
-                overflow: 'auto',
-                '&::-webkit-scrollbar': { height: '4px' },
-                scrollbarWidth: 'thin'
-              }}>
-                {['PreviewInput','Cut', 'Fade', 'Merge', 'Stinger1', 'Stinger2', 'OverlayInput1', 'OverlayInput2'].map((funcName) => (
-                  <Chip
-                    key={funcName}
-                    label={funcName}
-                    size="small"
-                    onClick={() => setSharedFunctionName(funcName)}
-                    color={sharedFunctionName === funcName ? 'primary' : 'default'}
-                    variant={sharedFunctionName === funcName ? 'filled' : 'outlined'}
-                    sx={{ flexShrink: 0 }}
-                  />
-                ))}
-              </Box>
             </Box>
-            
-            {/* Query Parameters - Table format */}
-            <Box sx={{ mb: spacing.spacing }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: spacing.spacing * 0.5 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  {t('shortcut.queryParams')}
+
+            <Box sx={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              p: spacing.cardPadding * 1.5,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: spacing.spacing * 1.5,
+            }}>
+              {/* Target input */}
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: spacing.spacing, flexWrap: 'wrap' }}>
+                <Typography variant="caption" color="text.secondary">
+                  {t('shortcut.targetInput')}
                 </Typography>
-                {sharedQueryParams.length > 0 ? (
-                  <Chip 
-                    label={t('shortcut.paramChip', { count: sharedQueryParams.length })}
-                    size="small"
-                    variant="outlined"
-                  />
-                ) : null}
+                <Chip size="small" label={selectedInputLabel} />
               </Box>
-              
-              {sharedQueryParams.length > 0 ? (
-                <TableContainer component={Paper} variant="outlined" sx={{ mb: spacing.spacing }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 600, width: '40%' }}>{t('shortcut.tableKey')}</TableCell>
-                        <TableCell sx={{ fontWeight: 600, width: '50%' }}>{t('shortcut.tableValue')}</TableCell>
-                        <TableCell sx={{ width: '10%', textAlign: 'center' }}>{t('shortcut.tableAction')}</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {sharedQueryParams.map((param) => (
-                        <TableRow key={param.id} hover>
-                              <TableCell sx={{ p: 1 }}>
-                                <TextField
-                                  fullWidth
-                                  value={param.key}
-                                  onChange={(e) => handleSharedParamKeyChange(param.id, e.target.value)}
-                                  size="small"
-                                  placeholder={t('shortcut.paramKeyPlaceholder')}
-                                  variant="outlined"
-                                  sx={{ 
-                                    '& .MuiOutlinedInput-root': {
-                                      fontSize: '0.875rem'
-                                    }
-                                  }}
-                                />
-                              </TableCell>
-                              <TableCell sx={{ p: 1 }}>
-                                {(() => {
-                                  const suggestions = getParameterValueSuggestions(param.key);
-                                  const isNumeric = isNumericParameter(param.key);
-                                  const isMixParam = param.key.toLowerCase() === 'mix';
-                                  const operatorAdornment = (
-                                    <InputAdornment position="start" sx={{ mr: 0.25, ml: -0.5 }}>
-                                      <ValueOperatorSelect
-                                        operator={param.operator}
-                                        paramKey={param.key}
-                                        onChange={(operator) => handleSharedParamOperatorChange(param.id, operator)}
-                                      />
-                                    </InputAdornment>
-                                  );
-                                  
-                                  if (suggestions.length > 0) {
-                                    return (
-                                      <Autocomplete
-                                        freeSolo
-                                        options={suggestions}
-                                        getOptionLabel={(option) => {
-                                          if (typeof option === 'string') return option;
-                                          if (isMixParam) return option.value;
-                                          return option.label || option.value;
-                                        }}
-                                        isOptionEqualToValue={(option, val) => {
-                                          const optVal = typeof option === 'string' ? option : option.value;
-                                          if (val == null) return false;
-                                          if (typeof val === 'string') return optVal === val;
-                                          return optVal === val.value;
-                                        }}
-                                        value={suggestions.find(s => s.value === param.value) || param.value}
-                                        onInputChange={(_event, newValue, reason) => {
-                                          if (reason === 'input') {
-                                            handleSharedParamValueChange(param.id, newValue || '');
-                                          } else if (reason === 'clear') {
-                                            handleSharedParamValueChange(param.id, '');
-                                          }
-                                        }}
-                                        onChange={(_event, newValue) => {
-                                          if (typeof newValue === 'string') {
-                                            handleSharedParamValueChange(param.id, newValue);
-                                          } else if (newValue) {
-                                            handleSharedParamValueChange(param.id, newValue.value);
-                                          }
-                                        }}
-                                        renderInput={(params) => {
-                                          const { inputProps, InputProps, ...textFieldParams } = params;
-                                          return (
-                                            <TextField
-                                              {...textFieldParams}
-                                              size="small"
-                                              placeholder={t('shortcut.paramValuePlaceholder')}
-                                              variant="outlined"
-                                              type="text"
-                                              slotProps={{
-                                                input: {
-                                                  ...InputProps,
-                                                  startAdornment: (
-                                                    <>
-                                                      {operatorAdornment}
-                                                      {InputProps?.startAdornment}
-                                                    </>
-                                                  ),
-                                                },
-                                                htmlInput: {
-                                                  ...inputProps,
-                                                  ...(isNumeric ? { inputMode: 'numeric' as const } : {}),
-                                                },
-                                              }}
-                                              sx={{ 
-                                                '& .MuiOutlinedInput-root': {
-                                                  fontSize: '0.875rem'
-                                                }
-                                              }}
-                                            />
-                                          );
-                                        }}
-                                        renderOption={(props, option) => (
-                                          <Box component="li" {...props}>
-                                            <Typography variant="body2">
-                                              {typeof option === 'string' ? option : option.label}
-                                            </Typography>
-                                          </Box>
-                                        )}
-                                        sx={{ width: '100%' }}
-                                      />
-                                    );
-                                  }
-                                  
+
+              {/* Query parameters */}
+              <Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: spacing.spacing * 0.5 }}>
+                  <Typography variant="subtitle2" color="text.secondary">
+                    {t('shortcut.queryParams')}
+                  </Typography>
+                  {sharedQueryParams.length > 0 ? (
+                    <Chip
+                      label={t('shortcut.paramChip', { count: sharedQueryParams.length })}
+                      size="small"
+                      variant="outlined"
+                    />
+                  ) : null}
+                </Box>
+
+                {sharedQueryParams.length > 0 ? (
+                  <TableContainer component={Paper} variant="outlined">
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600, width: '36%' }}>{t('shortcut.tableKey')}</TableCell>
+                          <TableCell sx={{ fontWeight: 600, width: '54%' }}>{t('shortcut.tableValue')}</TableCell>
+                          <TableCell sx={{ width: '10%', textAlign: 'center' }}>{t('shortcut.tableAction')}</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {sharedQueryParams.map((param) => (
+                          <TableRow key={param.id} hover>
+                            <TableCell sx={{ p: 1 }}>
+                              <TextField
+                                fullWidth
+                                value={param.key}
+                                onChange={(e) => handleSharedParamKeyChange(param.id, e.target.value)}
+                                size="small"
+                                placeholder={t('shortcut.paramKeyPlaceholder')}
+                                variant="outlined"
+                                sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                              />
+                            </TableCell>
+                            <TableCell sx={{ p: 1 }}>
+                              {(() => {
+                                const suggestions = getParameterValueSuggestions(param.key);
+                                const isNumeric = isNumericParameter(param.key);
+                                const isMixParam = param.key.toLowerCase() === 'mix';
+                                const operatorAdornment = (
+                                  <InputAdornment position="start" sx={{ mr: 0.25, ml: -0.5 }}>
+                                    <ValueOperatorSelect
+                                      operator={param.operator}
+                                      paramKey={param.key}
+                                      onChange={(operator) => handleSharedParamOperatorChange(param.id, operator)}
+                                    />
+                                  </InputAdornment>
+                                );
+
+                                if (suggestions.length > 0) {
                                   return (
-                                    <TextField
-                                      fullWidth
-                                      value={param.value}
-                                      onChange={(e) => handleSharedParamValueChange(param.id, e.target.value)}
-                                      size="small"
-                                      placeholder={t('shortcut.paramValuePlaceholder')}
-                                      variant="outlined"
-                                      type={isNumeric ? 'number' : 'text'}
-                                      slotProps={{ input: { startAdornment: operatorAdornment } }}
-                                      sx={{ 
-                                        '& .MuiOutlinedInput-root': {
-                                          fontSize: '0.875rem'
+                                    <Autocomplete
+                                      freeSolo
+                                      options={suggestions}
+                                      getOptionLabel={(option) => {
+                                        if (typeof option === 'string') return option;
+                                        if (isMixParam) return option.value;
+                                        return option.label || option.value;
+                                      }}
+                                      isOptionEqualToValue={(option, val) => {
+                                        const optVal = typeof option === 'string' ? option : option.value;
+                                        if (val == null) return false;
+                                        if (typeof val === 'string') return optVal === val;
+                                        return optVal === val.value;
+                                      }}
+                                      value={suggestions.find(s => s.value === param.value) || param.value}
+                                      onInputChange={(_event, newValue, reason) => {
+                                        if (reason === 'input') {
+                                          handleSharedParamValueChange(param.id, newValue || '');
+                                        } else if (reason === 'clear') {
+                                          handleSharedParamValueChange(param.id, '');
                                         }
                                       }}
+                                      onChange={(_event, newValue) => {
+                                        if (typeof newValue === 'string') {
+                                          handleSharedParamValueChange(param.id, newValue);
+                                        } else if (newValue) {
+                                          handleSharedParamValueChange(param.id, newValue.value);
+                                        }
+                                      }}
+                                      renderInput={(params) => {
+                                        const { inputProps, InputProps, ...textFieldParams } = params;
+                                        return (
+                                          <TextField
+                                            {...textFieldParams}
+                                            size="small"
+                                            placeholder={t('shortcut.paramValuePlaceholder')}
+                                            variant="outlined"
+                                            type="text"
+                                            slotProps={{
+                                              input: {
+                                                ...InputProps,
+                                                startAdornment: (
+                                                  <>
+                                                    {operatorAdornment}
+                                                    {InputProps?.startAdornment}
+                                                  </>
+                                                ),
+                                              },
+                                              htmlInput: {
+                                                ...inputProps,
+                                                ...(isNumeric ? { inputMode: 'numeric' as const } : {}),
+                                              },
+                                            }}
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                                          />
+                                        );
+                                      }}
+                                      renderOption={(props, option) => (
+                                        <Box component="li" {...props}>
+                                          <Typography variant="body2">
+                                            {typeof option === 'string' ? option : option.label}
+                                          </Typography>
+                                        </Box>
+                                      )}
+                                      sx={{ width: '100%' }}
                                     />
                                   );
-                                })()}
-                              </TableCell>
-                          <TableCell sx={{ p: 1, textAlign: 'center' }}>
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => handleDeleteSharedParam(param.id)}
-                              sx={{ p: 0.5 }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                                }
+
+                                return (
+                                  <TextField
+                                    fullWidth
+                                    value={param.value}
+                                    onChange={(e) => handleSharedParamValueChange(param.id, e.target.value)}
+                                    size="small"
+                                    placeholder={t('shortcut.paramValuePlaceholder')}
+                                    variant="outlined"
+                                    type={isNumeric ? 'number' : 'text'}
+                                    slotProps={{ input: { startAdornment: operatorAdornment } }}
+                                    sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                                  />
+                                );
+                              })()}
+                            </TableCell>
+                            <TableCell sx={{ p: 1, textAlign: 'center' }}>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                onClick={() => handleDeleteSharedParam(param.id)}
+                                sx={{ p: 0.5 }}
+                              >
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                ) : (
+                  <Paper
+                    variant="outlined"
+                    sx={{ p: spacing.spacing * 2, textAlign: 'center', bgcolor: 'action.hover' }}
+                  >
+                    <Typography variant="body2" color="text.secondary">
+                      {t('shortcut.noParamsHint')}
+                    </Typography>
+                  </Paper>
+                )}
+
+                {/* Add parameter */}
+                <TableContainer component={Paper} variant="outlined" sx={{ mt: spacing.spacing }}>
+                  <Table size="small">
+                    <TableBody>
+                      <TableRow>
+                        <TableCell sx={{ p: 1, width: '36%' }}>
+                          <TextField
+                            fullWidth
+                            placeholder={t('shortcut.paramKeyPlaceholder')}
+                            value={newParamKey}
+                            onChange={(e) => setNewParamKey(e.target.value)}
+                            size="small"
+                            variant="outlined"
+                            sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter' && newParamKey && newParamValue) {
+                                handleAddSharedParam();
+                              }
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ p: 1, width: '54%' }}>
+                          {(() => {
+                            const suggestions = getParameterValueSuggestions(newParamKey);
+                            const isNumeric = isNumericParameter(newParamKey);
+                            const isMixParam = newParamKey.toLowerCase() === 'mix';
+                            const operatorAdornment = (
+                              <InputAdornment position="start" sx={{ mr: 0.25, ml: -0.5 }}>
+                                <ValueOperatorSelect
+                                  operator={newParamOperator}
+                                  paramKey={newParamKey}
+                                  onChange={setNewParamOperator}
+                                />
+                              </InputAdornment>
+                            );
+
+                            if (suggestions.length > 0) {
+                              return (
+                                <Autocomplete
+                                  freeSolo
+                                  options={suggestions}
+                                  getOptionLabel={(option) => {
+                                    if (typeof option === 'string') return option;
+                                    if (isMixParam) return option.value;
+                                    return option.label || option.value;
+                                  }}
+                                  isOptionEqualToValue={(option, val) => {
+                                    const optVal = typeof option === 'string' ? option : option.value;
+                                    if (val == null) return false;
+                                    if (typeof val === 'string') return optVal === val;
+                                    return optVal === val.value;
+                                  }}
+                                  value={suggestions.find(s => s.value === newParamValue) || newParamValue}
+                                  onInputChange={(_event, newValue, reason) => {
+                                    if (reason === 'input') {
+                                      handleNewParamValueChange(newValue || '');
+                                    } else if (reason === 'clear') {
+                                      setNewParamValue('');
+                                    }
+                                  }}
+                                  onChange={(_event, newValue) => {
+                                    if (typeof newValue === 'string') {
+                                      handleNewParamValueChange(newValue);
+                                    } else if (newValue) {
+                                      handleNewParamValueChange(newValue.value);
+                                    }
+                                  }}
+                                  renderInput={(params) => {
+                                    const { inputProps, InputProps, ...textFieldParams } = params;
+                                    return (
+                                      <TextField
+                                        {...textFieldParams}
+                                        placeholder={t('shortcut.paramValuePlaceholder')}
+                                        size="small"
+                                        variant="outlined"
+                                        type="text"
+                                        slotProps={{
+                                          input: {
+                                            ...InputProps,
+                                            startAdornment: (
+                                              <>
+                                                {operatorAdornment}
+                                                {InputProps?.startAdornment}
+                                              </>
+                                            ),
+                                          },
+                                          htmlInput: {
+                                            ...inputProps,
+                                            ...(isNumeric ? { inputMode: 'numeric' as const } : {}),
+                                          },
+                                        }}
+                                        sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                                        onKeyPress={(e) => {
+                                          if (e.key === 'Enter' && newParamKey && newParamValue) {
+                                            handleAddSharedParam();
+                                          }
+                                        }}
+                                      />
+                                    );
+                                  }}
+                                  renderOption={(props, option) => (
+                                    <Box component="li" {...props}>
+                                      <Typography variant="body2">
+                                        {typeof option === 'string' ? option : option.label}
+                                      </Typography>
+                                    </Box>
+                                  )}
+                                  sx={{ width: '100%' }}
+                                />
+                              );
+                            }
+
+                            return (
+                              <TextField
+                                fullWidth
+                                placeholder={t('shortcut.paramValuePlaceholder')}
+                                value={newParamValue}
+                                onChange={(e) => handleNewParamValueChange(e.target.value)}
+                                size="small"
+                                variant="outlined"
+                                type={isNumeric ? 'number' : 'text'}
+                                slotProps={{ input: { startAdornment: operatorAdornment } }}
+                                sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                                onKeyPress={(e) => {
+                                  if (e.key === 'Enter' && newParamKey && newParamValue) {
+                                    handleAddSharedParam();
+                                  }
+                                }}
+                              />
+                            );
+                          })()}
+                        </TableCell>
+                        <TableCell sx={{ p: 1, width: '10%', textAlign: 'center' }}>
+                          <Button
+                            variant="contained"
+                            size="small"
+                            startIcon={<AddIcon />}
+                            onClick={handleAddSharedParam}
+                            disabled={!newParamKey || !newParamValue}
+                            sx={{ flexShrink: 0, whiteSpace: 'nowrap', minWidth: 64 }}
+                          >
+                            {t('shortcut.add')}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
                     </TableBody>
                   </Table>
                 </TableContainer>
-              ) : (
-                <Paper 
-                  variant="outlined" 
-                  sx={{ 
-                    p: spacing.spacing * 2, 
-                    textAlign: 'center',
-                    bgcolor: 'action.hover',
-                    mb: spacing.spacing
-                  }}
-                >
-                  <Typography variant="body2" color="text.secondary">
-                    {t('shortcut.noParamsHint')}
-                  </Typography>
-                </Paper>
-              )}
-              
-              {/* Add New Parameter */}
-              <TableContainer component={Paper} variant="outlined">
-                <Table size="small">
-                  <TableBody>
-                    <TableRow>
-                      <TableCell sx={{ p: 1, width: '40%' }}>
-                        <TextField
-                          fullWidth
-                          placeholder={t('shortcut.paramKeyPlaceholder')}
-                          value={newParamKey}
-                          onChange={(e) => setNewParamKey(e.target.value)}
-                          size="small"
-                          variant="outlined"
-                          sx={{ 
-                            '& .MuiOutlinedInput-root': {
-                              fontSize: '0.875rem'
-                            }
-                          }}
-                          onKeyPress={(e) => {
-                            if (e.key === 'Enter' && newParamKey && newParamValue) {
-                              handleAddSharedParam();
-                            }
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ p: 1, width: '50%' }}>
-                        {(() => {
-                          const suggestions = getParameterValueSuggestions(newParamKey);
-                          const isNumeric = isNumericParameter(newParamKey);
-                          const isMixParam = newParamKey.toLowerCase() === 'mix';
-                          const operatorAdornment = (
-                            <InputAdornment position="start" sx={{ mr: 0.25, ml: -0.5 }}>
-                              <ValueOperatorSelect
-                                operator={newParamOperator}
-                                paramKey={newParamKey}
-                                onChange={setNewParamOperator}
-                              />
-                            </InputAdornment>
-                          );
-                          
-                          if (suggestions.length > 0) {
-                            return (
-                              <Autocomplete
-                                freeSolo
-                                options={suggestions}
-                                getOptionLabel={(option) => {
-                                  if (typeof option === 'string') return option;
-                                  if (isMixParam) return option.value;
-                                  return option.label || option.value;
-                                }}
-                                isOptionEqualToValue={(option, val) => {
-                                  const optVal = typeof option === 'string' ? option : option.value;
-                                  if (val == null) return false;
-                                  if (typeof val === 'string') return optVal === val;
-                                  return optVal === val.value;
-                                }}
-                                value={suggestions.find(s => s.value === newParamValue) || newParamValue}
-                                onInputChange={(_event, newValue, reason) => {
-                                  if (reason === 'input') {
-                                    handleNewParamValueChange(newValue || '');
-                                  } else if (reason === 'clear') {
-                                    setNewParamValue('');
-                                  }
-                                }}
-                                onChange={(_event, newValue) => {
-                                  if (typeof newValue === 'string') {
-                                    handleNewParamValueChange(newValue);
-                                  } else if (newValue) {
-                                    handleNewParamValueChange(newValue.value);
-                                  }
-                                }}
-                                renderInput={(params) => {
-                                  const { inputProps, InputProps, ...textFieldParams } = params;
-                                  return (
-                                    <TextField
-                                      {...textFieldParams}
-                                      placeholder={t('shortcut.paramValuePlaceholder')}
-                                      size="small"
-                                      variant="outlined"
-                                      type="text"
-                                      slotProps={{
-                                        input: {
-                                          ...InputProps,
-                                          startAdornment: (
-                                            <>
-                                              {operatorAdornment}
-                                              {InputProps?.startAdornment}
-                                            </>
-                                          ),
-                                        },
-                                        htmlInput: {
-                                          ...inputProps,
-                                          ...(isNumeric ? { inputMode: 'numeric' as const } : {}),
-                                        },
-                                      }}
-                                      sx={{ 
-                                        '& .MuiOutlinedInput-root': {
-                                          fontSize: '0.875rem'
-                                        }
-                                      }}
-                                      onKeyPress={(e) => {
-                                        if (e.key === 'Enter' && newParamKey && newParamValue) {
-                                          handleAddSharedParam();
-                                        }
-                                      }}
-                                    />
-                                  );
-                                }}
-                                renderOption={(props, option) => (
-                                  <Box component="li" {...props}>
-                                    <Typography variant="body2">
-                                      {typeof option === 'string' ? option : option.label}
-                                    </Typography>
-                                  </Box>
-                                )}
-                                sx={{ width: '100%' }}
-                              />
-                            );
-                          }
-                          
-                          return (
-                            <TextField
-                              fullWidth
-                              placeholder={t('shortcut.paramValuePlaceholder')}
-                              value={newParamValue}
-                              onChange={(e) => handleNewParamValueChange(e.target.value)}
-                              size="small"
-                              variant="outlined"
-                              type={isNumeric ? 'number' : 'text'}
-                              slotProps={{ input: { startAdornment: operatorAdornment } }}
-                              sx={{ 
-                                '& .MuiOutlinedInput-root': {
-                                  fontSize: '0.875rem'
-                                }
-                              }}
-                              onKeyPress={(e) => {
-                                if (e.key === 'Enter' && newParamKey && newParamValue) {
-                                  handleAddSharedParam();
-                                }
-                              }}
-                            />
-                          );
-                        })()}
-                      </TableCell>
-                      <TableCell sx={{ p: 1, width: '10%', textAlign: 'center' }}>
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<AddIcon />}
-                          onClick={handleAddSharedParam}
-                          disabled={!newParamKey || !newParamValue}
-                          sx={{ flexShrink: 0 }}
-                        >
-                          {t('shortcut.add')}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Box>
-            </Collapse>
-          </Paper>
-
-          <Paper sx={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
-            {/* Special Inputs Header */}
-            {specialInputs.length > 0 ? (
-              <Box sx={{ p: spacing.cardPadding * 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  {t('shortcut.specialInputsHeader', { count: specialInputs.length })}
-                </Typography>
-                <IconButton
-                  size={spacing.iconSize}
-                  onClick={() => {
-                    startTransition(() => setSpecialInputsExpanded(prev => !prev));
-                  }}
-                >
-                  {specialInputsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                </IconButton>
               </Box>
-            ) : null}
-            
-            <Box ref={listContainerRef} sx={{ flex: 1, minHeight: 0 }}>
-              <VirtualizedInputList
-                width={"100%"}
-                height={listHeight}
-                itemCount={filteredInputs.length}
-                itemSize={spacing.itemHeight + 8}
-                innerElementType={VirtualizedListInnerElement}
-                itemData={useMemo(() => ({
-                  filteredInputs,
-                  vmixInputsByNumber,
-                  selectedConnection,
-                  showToast,
-                  onTryCommand: tryCommand,
-                  lastClickedInputId,
-                  onInputClick: handleInputClick,
-                  spacing,
-                  t,
-                }), [filteredInputs, vmixInputsByNumber, selectedConnection, showToast, tryCommand, lastClickedInputId, handleInputClick, spacing, t])}
-              >
-                {VirtualizedInputItem}
-              </VirtualizedInputList>
+
+              {/* Generated URL and Script */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: spacing.spacing }}>
+                <Typography variant="subtitle2" color="text.secondary">
+                  {t('shortcut.generatedUrl')}
+                </Typography>
+                <Paper variant="outlined" sx={{ p: spacing.spacing, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', gap: spacing.spacing }}>
+                  <Typography
+                    component="pre"
+                    variant="caption"
+                    sx={{
+                      flex: 1,
+                      minWidth: 0,
+                      m: 0,
+                      fontFamily: 'monospace',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-all',
+                      fontSize: `calc(${spacing.fontSize} - 0.05rem)`,
+                      lineHeight: spacing.lineHeight,
+                    }}
+                  >
+                    {selectedUrl || '—'}
+                  </Typography>
+                  <IconButton
+                    size={spacing.iconSize}
+                    onClick={copySelectedUrl}
+                    disabled={!selectedInput}
+                    aria-label={t('shortcut.copyUrl')}
+                  >
+                    <ContentCopyIcon fontSize={spacing.iconSize} />
+                  </IconButton>
+                </Paper>
+
+                <Typography variant="subtitle2" color="text.secondary" sx={{ mt: spacing.spacing }}>
+                  {t('shortcut.generatedScript')}
+                </Typography>
+                <Paper variant="outlined" sx={{ p: spacing.spacing, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', gap: spacing.spacing }}>
+                  <Typography
+                    component="pre"
+                    variant="caption"
+                    sx={{
+                      flex: 1,
+                      minWidth: 0,
+                      m: 0,
+                      fontFamily: 'monospace',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-all',
+                      fontSize: `calc(${spacing.fontSize} - 0.05rem)`,
+                      lineHeight: spacing.lineHeight,
+                    }}
+                  >
+                    {selectedScript || '—'}
+                  </Typography>
+                  <IconButton
+                    size={spacing.iconSize}
+                    onClick={copySelectedScript}
+                    disabled={!selectedInput}
+                    aria-label={t('shortcut.copyScript')}
+                  >
+                    <ContentCopyIcon fontSize={spacing.iconSize} />
+                  </IconButton>
+                </Paper>
+
+                {selectedInput ? (
+                  <ButtonGroup variant="outlined" size="small" sx={{ flexWrap: 'wrap' }}>
+                    <Button
+                      startIcon={<OpenInBrowserIcon />}
+                      onClick={openSelectedTally}
+                      disabled={isSelectedSpecial}
+                    >
+                      {t('shortcut.tally')}
+                    </Button>
+                    <Button
+                      startIcon={<ContentCopyIcon />}
+                      onClick={copySelectedKey}
+                      disabled={isSelectedSpecial}
+                    >
+                      {t('shortcut.keyBtn')}
+                    </Button>
+                    <Button
+                      startIcon={<PlayArrowIcon />}
+                      color="primary"
+                      onClick={trySelected}
+                    >
+                      {t('shortcut.try')}
+                    </Button>
+                  </ButtonGroup>
+                ) : (
+                  <Typography variant="caption" color="text.secondary">
+                    {t('shortcut.selectInputHint')}
+                  </Typography>
+                )}
+              </Box>
+
+              {/* Batch URLs */}
+              <Accordion disableGutters>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                  <Typography variant="subtitle2" color="text.secondary">
+                    {t('shortcut.batchUrls')} ({filteredInputs.length})
+                  </Typography>
+                </AccordionSummary>
+                <AccordionDetails sx={{ p: 0 }}>
+                  <Box sx={{ height: 360 }}>
+                    <VirtualizedInputList
+                      width="100%"
+                      height={360}
+                      itemCount={filteredInputs.length}
+                      itemSize={spacing.itemHeight + 8}
+                      innerElementType={VirtualizedListInnerElement}
+                      itemData={batchItemData}
+                    >
+                      {VirtualizedInputItem}
+                    </VirtualizedInputList>
+                  </Box>
+                </AccordionDetails>
+              </Accordion>
             </Box>
           </Paper>
-        </>
+        </Box>
       )}
 
       <ToastSnackbar toast={toast} onClose={hideToast} />
