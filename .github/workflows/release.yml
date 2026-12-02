@@ -10,7 +10,7 @@ jobs:
     permissions:
       contents: write
     # Skip this job if the tag contains pre-release indicators
-    if: ${{ !contains(github.ref_name, 'alpha') && !contains(github.ref_name, 'beta') && !contains(github.ref_name, 'rc') }}
+    if: ${{ !startsWith(github.ref_name, 'v3') && !contains(github.ref_name, 'alpha') && !contains(github.ref_name, 'beta') && !contains(github.ref_name, 'rc') }}
     strategy:
       fail-fast: false
       matrix:
