@@ -2535,6 +2535,9 @@ impl Shell {
         let placeholders = [
             (&self.input_search, t.tr("Search inputs")),
             (&self.shortcut_search, t.tr("Search functions")),
+            (&self.shortcut_input_search, t.tr("Search inputs")),
+            (&self.shortcut_manual_input, t.tr("Input key / number")),
+            (&self.shortcut_new_key, t.tr("Parameter key")),
             (&self.log_search, t.tr("Search logs")),
             (&self.add_label, t.tr("Label (optional)")),
             (&self.label_edit, t.tr("New label")),
@@ -2545,6 +2548,12 @@ impl Shell {
         for (state, placeholder) in placeholders {
             state.update(cx, |state, cx| {
                 state.set_placeholder(placeholder, window, cx);
+            });
+        }
+        let value_placeholder = t.tr("Value");
+        for param in &self.shortcut_params {
+            param.value.update(cx, |state, cx| {
+                state.set_placeholder(value_placeholder.clone(), window, cx);
             });
         }
         cx.notify();
