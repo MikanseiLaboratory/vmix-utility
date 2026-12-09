@@ -7643,9 +7643,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vmix-core"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f054917b5caf432af757e5cf55f4f103e365d91afefa169ab6053642bca434e"
+version = "0.3.0"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
 dependencies = [
  "quick-xml 0.42.0",
  "serde",
@@ -7653,9 +7652,8 @@ dependencies = [
 
 [[package]]
 name = "vmix-http"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "526f40cd12b916709421d543faddf79c95fa19a39300a1c43ab66a258ad1bb35"
+version = "0.3.0"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7668,9 +7666,8 @@ dependencies = [
 
 [[package]]
 name = "vmix-rs"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "567a5743c826f0f319f76a1ed441e139ac817c35b517db8d6973c4e82ec21dc5"
+version = "0.3.0"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
 dependencies = [
  "vmix-core",
  "vmix-http",
@@ -7680,9 +7677,8 @@ dependencies = [
 
 [[package]]
 name = "vmix-shortcuts"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c32cdd9ddb74cd02be8e349707d3918d3c33db89db899b509bb2ead819914c5"
+version = "0.3.0"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
 dependencies = [
  "serde",
  "serde_json",
@@ -7690,9 +7686,8 @@ dependencies = [
 
 [[package]]
 name = "vmix-tcp"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc5a0c925f09f76b745380037ab847e002815d90fe3cd288b544d7af9952290e"
+version = "0.3.0"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
 dependencies = [
  "anyhow",
  "vmix-core",

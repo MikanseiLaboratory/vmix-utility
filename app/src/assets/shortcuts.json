@@ -231,6 +231,34 @@
     ]
   },
   {
+    "Name": "SetProductionClock1Message",
+    "Description": "Set Production Clock 1 to display selected Message.      Value = Message",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetProductionClock1Type",
+    "Description": "Set Production Clock 1 to Type specified in Value      Value = Clock,Event,Recording,Streaming,TimeRemaining,Message",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetProductionClock2Message",
+    "Description": "Set Production Clock 2 to display selected Message.      Value = Message",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetProductionClock2Type",
+    "Description": "Set Production Clock 2 to Type specified in Value      Value = Clock,Event,Recording,Streaming,TimeRemaining,Message",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
     "Name": "Undo",
     "Description": "Undo closing Input.",
     "Parameters": null
@@ -575,6 +603,13 @@
     ]
   },
   {
+    "Name": "SetBusAGain",
+    "Description": "Value = Gain dB 0-24",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
     "Name": "SetBusAVolume",
     "Description": "Value = Volume 0-100",
     "Parameters": [
@@ -584,6 +619,13 @@
   {
     "Name": "SetBusAVolumeFade",
     "Description": "Set volume gradually over x milliseconds.      Value = Volume 0-100,Milliseconds",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetBusBGain",
+    "Description": "Value = Gain dB 0-24",
     "Parameters": [
       "Value"
     ]
@@ -603,6 +645,13 @@
     ]
   },
   {
+    "Name": "SetBusCGain",
+    "Description": "Value = Gain dB 0-24",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
     "Name": "SetBusCVolume",
     "Description": "Value = Volume 0-100",
     "Parameters": [
@@ -612,6 +661,13 @@
   {
     "Name": "SetBusCVolumeFade",
     "Description": "Set volume gradually over x milliseconds.      Value = Volume 0-100,Milliseconds",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetBusDGain",
+    "Description": "Value = Gain dB 0-24",
     "Parameters": [
       "Value"
     ]
@@ -631,6 +687,13 @@
     ]
   },
   {
+    "Name": "SetBusEGain",
+    "Description": "Value = Gain dB 0-24",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
     "Name": "SetBusEVolume",
     "Description": "Value = Volume 0-100",
     "Parameters": [
@@ -645,6 +708,13 @@
     ]
   },
   {
+    "Name": "SetBusFGain",
+    "Description": "Value = Gain dB 0-24",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
     "Name": "SetBusFVolume",
     "Description": "Value = Volume 0-100",
     "Parameters": [
@@ -654,6 +724,13 @@
   {
     "Name": "SetBusFVolumeFade",
     "Description": "Set volume gradually over x milliseconds.      Value = Volume 0-100,Milliseconds",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetBusGGain",
+    "Description": "Value = Gain dB 0-24",
     "Parameters": [
       "Value"
     ]
@@ -699,6 +776,13 @@
   {
     "Name": "SetHeadphonesVolume",
     "Description": "Value = Volume 0-100",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "SetMasterGain",
+    "Description": "Value = Gain dB 0-24",
     "Parameters": [
       "Value"
     ]
@@ -830,62 +914,6 @@
     ]
   },
   {
-    "Name": "SetVolumeChannelMixer10",
-    "Description": "Set Volume of an Input's sub channel 10      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer11",
-    "Description": "Set Volume of an Input's sub channel 11      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer12",
-    "Description": "Set Volume of an Input's sub channel 12      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer13",
-    "Description": "Set Volume of an Input's sub channel 13      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer14",
-    "Description": "Set Volume of an Input's sub channel 14      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer15",
-    "Description": "Set Volume of an Input's sub channel 15      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetVolumeChannelMixer16",
-    "Description": "Set Volume of an Input's sub channel 16      Value = Volume 0-100",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
     "Name": "SetVolumeChannelMixer2",
     "Description": "Set Volume of an Input's sub channel 2      Value = Volume 0-100",
     "Parameters": [
@@ -944,6 +972,62 @@
   {
     "Name": "SetVolumeChannelMixer9",
     "Description": "Set Volume of an Input's sub channel 9      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer10",
+    "Description": "Set Volume of an Input's sub channel 10      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer11",
+    "Description": "Set Volume of an Input's sub channel 11      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer12",
+    "Description": "Set Volume of an Input's sub channel 12      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer13",
+    "Description": "Set Volume of an Input's sub channel 13      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer14",
+    "Description": "Set Volume of an Input's sub channel 14      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer15",
+    "Description": "Set Volume of an Input's sub channel 15      Value = Volume 0-100",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetVolumeChannelMixer16",
+    "Description": "Set Volume of an Input's sub channel 16      Value = Volume 0-100",
     "Parameters": [
       "Value",
       "Input"
@@ -1269,6 +1353,42 @@
     ]
   },
   {
+    "Name": "SetOutput5",
+    "Description": "Change what is displayed on Output 5.      Output,Preview,MultiView,Replay,Mix,Input      Value = Output, Preview, MultiView, Replay, Mix, Input",
+    "Parameters": [
+      "Value",
+      "Input",
+      "Mix"
+    ]
+  },
+  {
+    "Name": "SetOutput6",
+    "Description": "Change what is displayed on Output 6.      Output,Preview,MultiView,Replay,Mix,Input      Value = Output, Preview, MultiView, Replay, Mix, Input",
+    "Parameters": [
+      "Value",
+      "Input",
+      "Mix"
+    ]
+  },
+  {
+    "Name": "SetOutput7",
+    "Description": "Change what is displayed on Output 7.      Output,Preview,MultiView,Replay,Mix,Input      Value = Output, Preview, MultiView, Replay, Mix, Input",
+    "Parameters": [
+      "Value",
+      "Input",
+      "Mix"
+    ]
+  },
+  {
+    "Name": "SetOutput8",
+    "Description": "Change what is displayed on Output 8.      Output,Preview,MultiView,Replay,Mix,Input      Value = Output, Preview, MultiView, Replay, Mix, Input",
+    "Parameters": [
+      "Value",
+      "Input",
+      "Mix"
+    ]
+  },
+  {
     "Name": "SetOutputExternal2",
     "Description": "Change what is displayed on the External2 output.      Output,Preview,MultiView,Replay,Mix,Input      Value = Output, Preview, MultiView, Replay, Mix, Input",
     "Parameters": [
@@ -1500,6 +1620,14 @@
     ]
   },
   {
+    "Name": "SetColour",
+    "Description": "Change Colour in Title using HTML #xxxxxxxx format.      SelectedIndex or SelectedName can be used to select object.      Value = Colour",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
     "Name": "SetCountdown",
     "Description": "Set countdown duration according to Value as hh:mm:ss (00:00:00)      Value = Duration 00:00:00",
     "Parameters": [
@@ -1539,6 +1667,14 @@
   {
     "Name": "SetText",
     "Description": "Change Text in Title according to Value parameter.      SelectedIndex or SelectedName can be used to select Text Field      Value = Text",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetTextColor",
+    "Description": "Change Color of Text in Title in HTML format (#xxxxxx)      Value = Color",
     "Parameters": [
       "Value",
       "Input"
@@ -1705,6 +1841,20 @@
   {
     "Name": "AutoRestartOn",
     "Description": "",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "ColorCorrectionAuto",
+    "Description": "Basic Auto Color Correction.",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "ColorCorrectionReset",
+    "Description": "Reset Color Correction to Default Values.",
     "Parameters": [
       "Input"
     ]
@@ -1893,6 +2043,65 @@
     "Description": "Export List as M3U to Filename      Value = Filename",
     "Parameters": [
       "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "ListItemDisable",
+    "Description": "Disable item in List by Index starting from 1      Value = Index",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "ListItemDisableHighlighted",
+    "Description": "Disable highlighted item(s) in List",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "ListItemEnable",
+    "Description": "Enable item in List by Index starting from 1      Value = Index",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "ListItemEnableHighlighted",
+    "Description": "Enable highlighted item(s) in List",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "ListItemHighlight",
+    "Description": "Highlight item in List by Index starting from 1      Value = Index",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "ListItemHighlightNext",
+    "Description": "Move highlighted item to next in List",
+    "Parameters": null
+  },
+  {
+    "Name": "ListItemHighlightPrevious",
+    "Description": "Move highlighted item to previous in List",
+    "Parameters": null
+  },
+  {
+    "Name": "ListItemSelectHighlighted",
+    "Description": "Select first highlighted item in List",
+    "Parameters": null
+  },
+  {
+    "Name": "ListItemToggleHighlighted",
+    "Description": "Toggle Enable/Disable for highlighted item(s) in List",
+    "Parameters": [
       "Input"
     ]
   },
@@ -2321,6 +2530,14 @@
     ]
   },
   {
+    "Name": "SetCustomTemplateAnimated",
+    "Description": "Apply Custom Template (Index starting from 0) to all Input Layers and Animate.      Example: 0,1000      Value = CustomIndex,DurationMilliseconds",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
     "Name": "SetDynamicInput1",
     "Description": "Set Dynamic Input from Input Name or Number      Value = Input",
     "Parameters": [
@@ -2399,110 +2616,6 @@
   {
     "Name": "SetLayer",
     "Description": "Change Layer in Input according to Value parameter.      Example: 1,2 changes Layer1 to Input2      Value = Index,Input",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Crop",
-    "Description": "Change current Crop value of Input Layer.      X1,Y1,X2,Y2 (values between 0 and 1)      Value = X1,Y1,X2,Y2",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10CropX1",
-    "Description": "Change current Crop X1 value of Input Layer.      0=No Crop, 1=Full Crop      Value = X1 0-1",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10CropX2",
-    "Description": "Change current Crop X2 value of Input Layer.      1=No Crop, 0=Full Crop      Value = X2 0-1",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10CropY1",
-    "Description": "Change current Crop Y1 value of Input Layer.      0=No Crop, 1=Full Crop      Value = Y1 0-1",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10CropY2",
-    "Description": "Change current Crop Y2 value of Input Layer.      1=No Crop, 0=Full Crop      Value = Y2 0-1",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Height",
-    "Description": "Change current Height value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10PanX",
-    "Description": "Change current PanX value of Input Layer.      0=centered, -2=100% to left, 2=100% to right      Value = Pan -2-2",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10PanY",
-    "Description": "Change current PanY value of Input Layer.      0=centered, -2=100% to bottom, 2=100% to top      Value = Pan -2-2",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Rectangle",
-    "Description": "Change current Rectangle values of Input Layer in pixels.      X,Y,Width,Height      Value = X,Y,Width,Height",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Width",
-    "Description": "Change current Width value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10X",
-    "Description": "Change current X value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Y",
-    "Description": "Change current Y value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
-    "Parameters": [
-      "Value",
-      "Input"
-    ]
-  },
-  {
-    "Name": "SetLayer10Zoom",
-    "Description": "Change current Zoom level of Input Layer.      1=100%, 0.5=50%, 2=200%      Value = Zoom 0-5",
     "Parameters": [
       "Value",
       "Input"
@@ -3445,8 +3558,120 @@
     ]
   },
   {
+    "Name": "SetLayer10Crop",
+    "Description": "Change current Crop value of Input Layer.      X1,Y1,X2,Y2 (values between 0 and 1)      Value = X1,Y1,X2,Y2",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10CropX1",
+    "Description": "Change current Crop X1 value of Input Layer.      0=No Crop, 1=Full Crop      Value = X1 0-1",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10CropX2",
+    "Description": "Change current Crop X2 value of Input Layer.      1=No Crop, 0=Full Crop      Value = X2 0-1",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10CropY1",
+    "Description": "Change current Crop Y1 value of Input Layer.      0=No Crop, 1=Full Crop      Value = Y1 0-1",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10CropY2",
+    "Description": "Change current Crop Y2 value of Input Layer.      1=No Crop, 0=Full Crop      Value = Y2 0-1",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10Height",
+    "Description": "Change current Height value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10PanX",
+    "Description": "Change current PanX value of Input Layer.      0=centered, -2=100% to left, 2=100% to right      Value = Pan -2-2",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10PanY",
+    "Description": "Change current PanY value of Input Layer.      0=centered, -2=100% to bottom, 2=100% to top      Value = Pan -2-2",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10Rectangle",
+    "Description": "Change current Rectangle values of Input Layer in pixels.      X,Y,Width,Height      Value = X,Y,Width,Height",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10Width",
+    "Description": "Change current Width value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10X",
+    "Description": "Change current X value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10Y",
+    "Description": "Change current Y value of Input Layer.      In pixels based on preset resolution      Value = Pixels -4096-4096",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayer10Zoom",
+    "Description": "Change current Zoom level of Input Layer.      1=100%, 0.5=50%, 2=200%      Value = Zoom 0-5",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
     "Name": "SetLayerAnimated",
     "Description": "Change Layer Index to Input. Animate if input exists in another layer.      Example: 1,2,1000 changes Layer1 to Input2.      Value = Index,Input,DurationMilliseconds",
+    "Parameters": [
+      "Value",
+      "Input"
+    ]
+  },
+  {
+    "Name": "SetLayerDynamic",
+    "Description": "Change Input Layer number in DynamicValue1 (1-10) to Input.      Value = Input",
     "Parameters": [
       "Value",
       "Input"
@@ -3725,6 +3950,14 @@
     "Name": "ZoomMuteSelf",
     "Description": "",
     "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "ZoomSelectParticipantByCurrentName",
+    "Description": "Select participant by the current name if it has changed during the meeting.      Value = Name",
+    "Parameters": [
+      "Value",
       "Input"
     ]
   },
@@ -4247,6 +4480,46 @@
     "Parameters": null
   },
   {
+    "Name": "ReplayACamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayACamera16",
+    "Description": "",
+    "Parameters": null
+  },
+  {
     "Name": "ReplayAppendLastEventText",
     "Description": "Value = Text",
     "Parameters": [
@@ -4315,6 +4588,46 @@
     "Parameters": null
   },
   {
+    "Name": "ReplayBCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayBCamera16",
+    "Description": "",
+    "Parameters": null
+  },
+  {
     "Name": "ReplayCamera1",
     "Description": "",
     "Parameters": null
@@ -4355,6 +4668,46 @@
     "Parameters": null
   },
   {
+    "Name": "ReplayCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCamera16",
+    "Description": "",
+    "Parameters": null
+  },
+  {
     "Name": "ReplayCCamera1",
     "Description": "",
     "Parameters": null
@@ -4391,6 +4744,46 @@
   },
   {
     "Name": "ReplayCCamera8",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayCCamera16",
     "Description": "",
     "Parameters": null
   },
@@ -4464,6 +4857,46 @@
     "Parameters": null
   },
   {
+    "Name": "ReplayDCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayDCamera16",
+    "Description": "",
+    "Parameters": null
+  },
+  {
     "Name": "ReplayDeleteLastEvent",
     "Description": "",
     "Parameters": [
@@ -4492,8 +4925,24 @@
     ]
   },
   {
+    "Name": "ReplayExportAllEvents",
+    "Description": "Export all Events in the active list      Value = Folder",
+    "Parameters": [
+      "Value",
+      "Channel"
+    ]
+  },
+  {
     "Name": "ReplayExportLastEvent",
     "Description": "Value = Folder",
+    "Parameters": [
+      "Value",
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplayExportSelectedEvents",
+    "Description": "Export selected Events in the active list      Value = Folder",
     "Parameters": [
       "Value",
       "Channel"
@@ -4518,6 +4967,30 @@
   {
     "Name": "ReplayJumpFrames",
     "Description": "Value = Frames",
+    "Parameters": [
+      "Value",
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplayJumpFramesAcceleratedFast",
+    "Description": "Jump frames where the quicker this shortcut is called, the higher the jump      Value = Frames",
+    "Parameters": [
+      "Value",
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplayJumpFramesAcceleratedMedium",
+    "Description": "Jump frames where the quicker this shortcut is called, the higher the jump      Value = Frames",
+    "Parameters": [
+      "Value",
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplayJumpFramesAcceleratedSlow",
+    "Description": "Jump frames where the quicker this shortcut is called, the higher the jump      Value = Frames",
     "Parameters": [
       "Value",
       "Channel"
@@ -4652,6 +5125,14 @@
     "Description": "Value = Event List 0-19",
     "Parameters": [
       "Value"
+    ]
+  },
+  {
+    "Name": "ReplayMoveSelectedCameraSync",
+    "Description": "Shift sync of selected camera by number of frames      Value = Frames",
+    "Parameters": [
+      "Value",
+      "Channel"
     ]
   },
   {
@@ -4881,6 +5362,62 @@
     ]
   },
   {
+    "Name": "ReplaySelectEvents2",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents3",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents4",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents5",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents6",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents7",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents8",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySelectEvents9",
+    "Description": "",
+    "Parameters": [
+      "Channel"
+    ]
+  },
+  {
     "Name": "ReplaySelectEvents10",
     "Description": "",
     "Parameters": [
@@ -4951,13 +5488,6 @@
     ]
   },
   {
-    "Name": "ReplaySelectEvents2",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
     "Name": "ReplaySelectEvents20",
     "Description": "",
     "Parameters": [
@@ -4965,52 +5495,10 @@
     ]
   },
   {
-    "Name": "ReplaySelectEvents3",
-    "Description": "",
+    "Name": "ReplaySelectEventsByID",
+    "Description": "Select one or more events based on ID      Value = List of IDs",
     "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents4",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents5",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents6",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents7",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents8",
-    "Description": "",
-    "Parameters": [
-      "Channel"
-    ]
-  },
-  {
-    "Name": "ReplaySelectEvents9",
-    "Description": "",
-    "Parameters": [
-      "Channel"
+      "Value"
     ]
   },
   {
@@ -5080,6 +5568,20 @@
     "Description": "",
     "Parameters": [
       "Channel"
+    ]
+  },
+  {
+    "Name": "ReplaySetEventCamerasByID",
+    "Description": "Turn on only the specified camera angles for the event matching ID      Value = ID,List of camera angles (1-8)",
+    "Parameters": [
+      "Value"
+    ]
+  },
+  {
+    "Name": "ReplaySetEventTextCameraByID",
+    "Description": "Changes the text of the specified angle (1-4), example: 001,3,angle3text      Value = ID,Camera,Text",
+    "Parameters": [
+      "Value"
     ]
   },
   {
@@ -5199,6 +5701,46 @@
     "Parameters": null
   },
   {
+    "Name": "ReplayToggleLastEventCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleLastEventCamera16",
+    "Description": "",
+    "Parameters": null
+  },
+  {
     "Name": "ReplayToggleQuadMode",
     "Description": "",
     "Parameters": null
@@ -5240,6 +5782,46 @@
   },
   {
     "Name": "ReplayToggleSelectedEventCamera8",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera9",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera10",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera11",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera12",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera13",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera14",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera15",
+    "Description": "",
+    "Parameters": null
+  },
+  {
+    "Name": "ReplayToggleSelectedEventCamera16",
     "Description": "",
     "Parameters": null
   },
@@ -5312,6 +5894,20 @@
   },
   {
     "Name": "NDIStopRecording",
+    "Description": "",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "OMTPreviewOff",
+    "Description": "",
+    "Parameters": [
+      "Input"
+    ]
+  },
+  {
+    "Name": "OMTPreviewOn",
     "Description": "",
     "Parameters": [
       "Input"
