@@ -38,9 +38,9 @@ env_logger = "0.11"
 chrono = { version = "0.4", features = ["serde"] }
 once_cell = "1.19"
 urlencoding = "2.1"
-# vMix 30 support. The rev is the vmix-rs `feat/vmix-30-support` commit;
-# switch to `version = "0.3.0"` once that release is on crates.io.
-vmix-rs = { git = "https://github.com/MikanseiLaboratory/vmix-rs", rev = "c04507fa69762ed4ad38997a309f069289387c51", features = ["full"] }
+# vMix 30 support, from vmix-rs main (merge of #62). Switch to
+# `version = "0.3.0"` once that release is on crates.io.
+vmix-rs = { git = "https://github.com/MikanseiLaboratory/vmix-rs", rev = "e4e43a08d6c423c424b5b131f83cb8475e868d97", features = ["full"] }
 network-interface = { version = "2.0.3", features = ["serde"] }
 
 [profile.dev]

@@ -7644,7 +7644,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vmix-core"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=e4e43a08d6c423c424b5b131f83cb8475e868d97#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "quick-xml 0.42.0",
  "serde",
@@ -7653,7 +7653,7 @@ dependencies = [
 [[package]]
 name = "vmix-http"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=e4e43a08d6c423c424b5b131f83cb8475e868d97#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7667,7 +7667,7 @@ dependencies = [
 [[package]]
 name = "vmix-rs"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=e4e43a08d6c423c424b5b131f83cb8475e868d97#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "vmix-core",
  "vmix-http",
@@ -7678,7 +7678,7 @@ dependencies = [
 [[package]]
 name = "vmix-shortcuts"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=e4e43a08d6c423c424b5b131f83cb8475e868d97#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "serde",
  "serde_json",
@@ -7687,7 +7687,7 @@ dependencies = [
 [[package]]
 name = "vmix-tcp"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=e4e43a08d6c423c424b5b131f83cb8475e868d97#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "anyhow",
  "vmix-core",
@@ -7717,7 +7717,7 @@ dependencies = [
 
 [[package]]
 name = "vmix-utility-gpui"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "dirs 6.0.0",
  "env_logger",
