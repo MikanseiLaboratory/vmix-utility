@@ -99,7 +99,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app"
-version = "2.5.0"
+version = "2.5.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -5247,9 +5247,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vmix-core"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f054917b5caf432af757e5cf55f4f103e365d91afefa169ab6053642bca434e"
+checksum = "b3c84120ff8f3434f2a89fbc9909b24dbac63d6336c64eed1f876493bd08d2ed"
 dependencies = [
  "quick-xml",
  "serde",
@@ -5257,9 +5257,9 @@ dependencies = [
 
 [[package]]
 name = "vmix-http"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "526f40cd12b916709421d543faddf79c95fa19a39300a1c43ab66a258ad1bb35"
+checksum = "075256f11e583af8a1a1fa891d7bbb960faa28b3b0d5d7c2299084ca7ff6cba4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5272,9 +5272,9 @@ dependencies = [
 
 [[package]]
 name = "vmix-rs"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "567a5743c826f0f319f76a1ed441e139ac817c35b517db8d6973c4e82ec21dc5"
+checksum = "c3c56ce4def53ef41cbdac9d6a0edf3e2bc47bc2fd8e1e23642ca6228a17a5a8"
 dependencies = [
  "vmix-core",
  "vmix-http",
@@ -5284,9 +5284,9 @@ dependencies = [
 
 [[package]]
 name = "vmix-shortcuts"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c32cdd9ddb74cd02be8e349707d3918d3c33db89db899b509bb2ead819914c5"
+checksum = "e113a59ad4468d75dc9ca39792fe1bc215a74a9f442c19c11cc358c18ba1b67d"
 dependencies = [
  "serde",
  "serde_json",
@@ -5294,9 +5294,9 @@ dependencies = [
 
 [[package]]
 name = "vmix-tcp"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc5a0c925f09f76b745380037ab847e002815d90fe3cd288b544d7af9952290e"
+checksum = "bc73d83459dacfdd0e6da3b2b97c46f8d769e414b1550361f04e937e835dfd37"
 dependencies = [
  "anyhow",
  "vmix-core",
