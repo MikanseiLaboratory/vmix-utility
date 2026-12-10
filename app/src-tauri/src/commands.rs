@@ -754,7 +754,7 @@ const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
 ];
 
 /// Create the presets directory and write any preset file that is missing.
-fn ensure_multiview_presets(dir: &std::path::Path) -> Result<(), String> {
+pub(crate) fn ensure_multiview_presets(dir: &std::path::Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
 
     for (name, body) in MULTIVIEW_PRESETS {
@@ -767,13 +767,17 @@ fn ensure_multiview_presets(dir: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Open the multiview presets directory, writing the shipped presets if needed.
+/// Open the multiview presets directory.
+///
+/// The NSIS installer drops the shipped presets into this directory and the app
+/// also seeds them on startup, so this command only has to make sure the
+/// directory exists before opening it.
 #[tauri::command]
 pub async fn open_multiview_presets_directory(app_handle: AppHandle) -> Result<String, String> {
     let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
     let presets_dir = app_data_dir.join("multiview-presets");
 
-    ensure_multiview_presets(&presets_dir)?;
+    std::fs::create_dir_all(&presets_dir).map_err(|e| format!("{}: {}", presets_dir.display(), e))?;
 
     tauri_plugin_opener::open_path(&presets_dir, None::<&str>).map_err(|e| e.to_string())?;
 

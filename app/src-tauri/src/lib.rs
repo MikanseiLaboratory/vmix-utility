@@ -105,6 +105,19 @@ pub fn run() {
             
             app_log!(info, "Application starting up");
 
+            // Seed the bundled multiview presets. The NSIS installer also places
+            // them, but this covers MSI installs, portable runs and presets added
+            // by an update.
+            match app.handle().path().app_data_dir() {
+                Ok(dir) => {
+                    let presets_dir = dir.join("multiview-presets");
+                    if let Err(e) = ensure_multiview_presets(&presets_dir) {
+                        app_log!(warn, "Failed to prepare multiview presets: {}", e);
+                    }
+                }
+                Err(e) => app_log!(warn, "Failed to resolve the app data directory: {}", e),
+            }
+
             let app_handle = app.handle().clone();
             let app_handle_clone = app_handle.clone();
             let app_handle_refresh = app_handle.clone();

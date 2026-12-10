@@ -42,7 +42,8 @@
         "template": "./windows/main.wxs"
       },
       "nsis": {
-        "template": "./windows/installer.nsi"
+        "template": "./windows/installer.nsi",
+        "installerHooks": "./windows/nsis-hooks.nsh"
       }
     },
     "icon": [
