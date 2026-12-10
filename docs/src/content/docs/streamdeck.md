@@ -3,7 +3,7 @@ title: Stream Deck から操作する
 description: vmix-utility の機能を Stream Deck から呼ぶときの選び方。推奨は専用プラグインです。
 ---
 
-vMix の操作を Stream Deck に載せる方法は 3 つあります。迷ったら専用プラグインを使ってください。押した結果がキーに返るので、現場での取り違えが減ります。
+vMix の操作を Stream Deck に割り当てる方法は3つあります。迷ったら専用プラグインを使ってください。押した結果がキーに返るため、現場での取り違えが減ります。
 
 ## 推奨: vMix Remote for Stream Deck
 
@@ -16,17 +16,17 @@ vMix の入力とミックスを一覧から選んでキーに割り当てるプ
 | vMix | 22 以降。設定 → Web Controller → TCP API を有効化（8099） |
 | OS | Windows 10 / 11（64bit）、macOS 13 以降 |
 
-最初のキーを置くと `127.0.0.1:8099` が候補に出ます。別 PC の vMix は IP アドレスで追加してください。接続できないときはキーが Connecting のままになり、理由はインスタンスのカードと `%APPDATA%\Elgato\StreamDeck\logs\dev.mikanseilaboratory.vmix.log` に出ます。
+最初のキーを置くと `127.0.0.1:8099` が候補に表示されます。別 PC の vMix は IP アドレスで追加してください。接続できないときはキーが Connecting のままになります。原因はインスタンスのカードに表示され、`%APPDATA%\Elgato\StreamDeck\logs\dev.mikanseilaboratory.vmix.log` にも出力されます。
 
 ## 代替1: Website アクション
 
-Stream Deck 標準の Website アクションに、vMix のショートカット URL を貼る方法です。URL は vmix-utility の Shortcut Generator で組み立てられます。
+Stream Deck 標準の Website アクションに、vMix の Shortcut URL を貼り付ける方法です。URL は vmix-utility の Shortcut Generator で組み立てられます。
 
-決まった 1 つの動作を 1 つのキーに置くだけなら、これで足ります。押した結果はキーに返らず、長押しやダブルクリックの割り当てもできません。URL を開くのは Stream Deck が動いている PC のブラウザなので、vMix が別 PC ならその PC から届くアドレスを入れてください。
+決まった1つの動作を1つのキーに割り当てるだけなら、これで十分です。押した結果はキーに返らず、長押しやダブルクリックは設定できません。URL を開くのは Stream Deck が動いている PC のブラウザです。vMix が別 PC にある場合は、Stream Deck 側の PC から到達できるアドレスを入力してください。
 
 ## 代替2: Advanced HTTP プラグイン
 
-HTTP リクエストを送るタイプのプラグインから、vMix の API を直接叩く方法です。
+HTTP リクエストを送信するプラグインから、vMix の API を直接呼び出す方法です。
 
 ```text
 http://192.168.3.10:8088/api/?Function=Cut
@@ -34,28 +34,28 @@ http://192.168.3.10:8088/api/?Function=OverlayInput1&Input=3
 http://192.168.3.10:8088/api/?Function=StartRecording
 ```
 
-1 つのキーで複数のリクエストを投げたいときや、既存の Shortcut を流用したいときに向いています。状態の取得は自分で組む必要があります。
+1つのキーで複数のリクエストを送りたいときや、既存の Shortcut を流用したいときに向いています。状態の取得は自分で組む必要があります。
 
 ## どれを使うか
 
 | やりたいこと | 選ぶもの |
 | --- | --- |
-| 入力の切り替え、録画・配信の開始停止をキーに置く | プラグイン |
-| いま本番に出ている入力をキーの表示で確認する | プラグイン |
-| 本番系と予備系の vMix を切り替える | プラグイン |
-| 決まった URL を開くだけでいい | Website アクション |
-| プラグインにない API を叩く、リクエストをまとめる | Advanced HTTP プラグイン |
+| 入力の切り替えや、録画・配信の開始・停止をキーに割り当てたい | 専用プラグイン |
+| いま本番に出ている入力をキーの表示で確認したい | 専用プラグイン |
+| 本番系と予備系の vMix を切り替えたい | 専用プラグイン |
+| 決まった URL を開くだけで済ませたい | Website アクション |
+| 専用プラグインにない API を呼び出したい、複数のリクエストをまとめたい | Advanced HTTP プラグイン |
 
 ## ポート
 
 | ポート | 用途 | 有効にする場所 |
 | --- | --- | --- |
 | 8088 | vMix の HTTP API | vMix の設定 → Web Controller |
-| 8099 | vMix の TCP API（プラグインが使用） | vMix の設定 → Web Controller |
+| 8099 | vMix の TCP API（専用プラグインが使用） | vMix の設定 → Web Controller |
 | 8089 | vmix-utility の HTTP サーバー（Multiviewer の配信） | vmix-utility の設定 → HTTPサーバー |
 
-Multiviewer の配信と Blank 入力の一括作成は vmix-utility 本体の機能です。アプリが動いていないと HTTP サーバーも立ち上がらないので、イベント中は常駐させてください。
+Multiviewer の配信と Blank 入力の一括作成は vmix-utility 本体の機能です。アプリが動いていないと HTTP サーバーも動作しないため、イベント中は常駐させてください。
 
 :::caution
-いずれの API も認証を持ちません。不特定の端末がつながるネットワークでは、操作系のポートを外部に出さないでください。
+いずれの API にも認証がありません。不特定の端末がつながるネットワークでは、操作系のポートを外部に出さないでください。
 :::
