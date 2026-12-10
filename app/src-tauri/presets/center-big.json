@@ -1,0 +1,154 @@
+{
+  "name": "center-big",
+  "label": "中央を大きく、周囲に12枚",
+  "description": "4×4グリッドの中央2×2を1枚に統合し、周囲に12枚を配置します。会場全体を見渡すカメラを中央に置き、個別カメラを外周に並べる使い方ができます。",
+  "canvas": {
+    "width": 1920,
+    "height": 1080
+  },
+  "layers": [
+    {
+      "layer": 1,
+      "x": 480,
+      "y": 270,
+      "width": 960,
+      "height": 540,
+      "panX": 0.0,
+      "panY": 0.0,
+      "zoomX": 0.5,
+      "zoomY": 0.5
+    },
+    {
+      "layer": 2,
+      "x": 0,
+      "y": 0,
+      "width": 480,
+      "height": 270,
+      "panX": -0.75,
+      "panY": 0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 3,
+      "x": 480,
+      "y": 0,
+      "width": 480,
+      "height": 270,
+      "panX": -0.25,
+      "panY": 0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 4,
+      "x": 960,
+      "y": 0,
+      "width": 480,
+      "height": 270,
+      "panX": 0.25,
+      "panY": 0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 5,
+      "x": 1440,
+      "y": 0,
+      "width": 480,
+      "height": 270,
+      "panX": 0.75,
+      "panY": 0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 6,
+      "x": 0,
+      "y": 270,
+      "width": 480,
+      "height": 270,
+      "panX": -0.75,
+      "panY": 0.25,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 7,
+      "x": 1440,
+      "y": 270,
+      "width": 480,
+      "height": 270,
+      "panX": 0.75,
+      "panY": 0.25,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 8,
+      "x": 0,
+      "y": 540,
+      "width": 480,
+      "height": 270,
+      "panX": -0.75,
+      "panY": -0.25,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 9,
+      "x": 1440,
+      "y": 540,
+      "width": 480,
+      "height": 270,
+      "panX": 0.75,
+      "panY": -0.25,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 10,
+      "x": 0,
+      "y": 810,
+      "width": 480,
+      "height": 270,
+      "panX": -0.75,
+      "panY": -0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 11,
+      "x": 480,
+      "y": 810,
+      "width": 480,
+      "height": 270,
+      "panX": -0.25,
+      "panY": -0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 12,
+      "x": 960,
+      "y": 810,
+      "width": 480,
+      "height": 270,
+      "panX": 0.25,
+      "panY": -0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    },
+    {
+      "layer": 13,
+      "x": 1440,
+      "y": 810,
+      "width": 480,
+      "height": 270,
+      "panX": 0.75,
+      "panY": -0.75,
+      "zoomX": 0.25,
+      "zoomY": 0.25
+    }
+  ]
+}

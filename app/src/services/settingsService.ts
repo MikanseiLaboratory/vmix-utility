@@ -176,6 +176,18 @@ export const settingsService = {
   },
 
   /**
+   * Open the multiview presets directory and return its path
+   */
+  async openMultiviewPresetsDirectory(): Promise<string> {
+    try {
+      return await invoke<string>('open_multiview_presets_directory');
+    } catch (error) {
+      console.error('Failed to open multiview presets directory:', error);
+      throw error;
+    }
+  },
+
+  /**
    * Update connection label
    */
   async updateConnectionLabel(host: string, label: string): Promise<void> {

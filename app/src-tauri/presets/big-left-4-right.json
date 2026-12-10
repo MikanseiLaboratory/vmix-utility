@@ -1,0 +1,66 @@
+{
+  "name": "big-left-4-right",
+  "label": "左に大1枚、右に4枚の2×2",
+  "description": "左半分を主映像、右半分を4枚のマルチビューに。主映像を大きく見せたまま、4系統の確認も同時にできます。",
+  "canvas": {
+    "width": 1920,
+    "height": 1080
+  },
+  "layers": [
+    {
+      "layer": 1,
+      "x": 0,
+      "y": 0,
+      "width": 960,
+      "height": 1080,
+      "panX": -0.5,
+      "panY": 0.0,
+      "zoomX": 0.5,
+      "zoomY": 1
+    },
+    {
+      "layer": 2,
+      "x": 960,
+      "y": 0,
+      "width": 480,
+      "height": 540,
+      "panX": 0.25,
+      "panY": 0.5,
+      "zoomX": 0.25,
+      "zoomY": 0.5
+    },
+    {
+      "layer": 3,
+      "x": 1440,
+      "y": 0,
+      "width": 480,
+      "height": 540,
+      "panX": 0.75,
+      "panY": 0.5,
+      "zoomX": 0.25,
+      "zoomY": 0.5
+    },
+    {
+      "layer": 4,
+      "x": 960,
+      "y": 540,
+      "width": 480,
+      "height": 540,
+      "panX": 0.25,
+      "panY": -0.5,
+      "zoomX": 0.25,
+      "zoomY": 0.5
+    },
+    {
+      "layer": 5,
+      "x": 1440,
+      "y": 540,
+      "width": 480,
+      "height": 540,
+      "panX": 0.75,
+      "panY": -0.5,
+      "zoomX": 0.25,
+      "zoomY": 0.5
+    }
+  ]
+}
