@@ -1,34 +1,34 @@
 ---
-title: vmix-utility の使い方
-description: vMix の準備と操作を助けるデスクトップアプリ、vmix-utility の手順書です。
+title: vmix-utilityの使い方
+description: vMixの準備と操作を助けるデスクトップアプリ、vmix-utilityの手順書です。
 ---
 
-vmix-utility は、vMix の接続管理や Shortcut URL の組み立てを行うデスクトップアプリです。Blank 入力の一括作成、Input と List の確認、Multiviewer の配信にも対応しています。
-
-このサイトでは、質問の多い Multiviewer のセットアップを中心に手順をまとめています。
+vmix-utilityは、vMixの接続管理やShortcut URLの組み立てを行うデスクトップアプリです。Blank入力の一括作成、InputとListの確認、Multiviewerの配信にも対応しています。
 
 ## 前提
 
-- vMix の HTTP API（8088）と TCP API（8099）を有効にしておきます。
-- vmix-utility の HTTP サーバーを有効にしておきます（既定 8089）。
-- 確認した組み合わせは、vMix 30.0.0.25 Pro と vmix-utility 2.5.0 です。
+| 項目 | 要件 |
+| --- | --- |
+| vMix | 設定 → Web ControllerでHTTP APIを有効にします。ポートは既定の8088です。 |
+| OS | Windows、macOS（IntelとApple Silicon）、Linuxに対応しています。 |
 
 ## ページ
 
+- [vmix-utilityとは](/guide/vmix-utility/) — 画面構成と各機能の役割
+- [接続](/guide/connections/) — 接続先のvMixの登録と状態確認
+- [Shortcut Generator](/guide/shortcut-generator/) — Shortcut URLの組み立てと確認
+- [Blank作成](/guide/blank-generator/) — Blank入力の一括作成
+- [Input管理](/guide/input-manager/) — 入力の一覧、名前変更、削除
+- [List管理](/guide/list-manager/) — VideoList Inputの確認
+- [Video Seeker](/guide/video-seeker/) — 再生位置とMark In / Outの操作
+- [ログ](/guide/logs/) — アプリケーションログとHTTPサーバーログの確認
+- [設定](/guide/settings/) — 表示、ログ、HTTPサーバーの設定
+- [アプリについて](/guide/app-about/) — リポジトリ、開発元、支援先へのリンク
 - [Multiviewer](/multiviewer/) — マルチビューに本番・プレビューの枠、入力名、音声メーターを重ねる手順
-- [マルチビュープリセット](/presets/) — 分割ごとのレイヤー座標
-- [Stream Deck から操作する](/streamdeck/) — 専用プラグインとその代替手段
+- [マルチビュープリセット](/presets/) — Layersに読み込む.vMixLayout
+- [Stream Deckから操作する](/streamdeck/) — 専用プラグインとその代替手段
 
-## 用語
-
-| 用語 | 意味 |
-| --- | --- |
-| Blank 入力 | 背景が透明な Colour 入力です。レイヤーを重ねる土台に使います。 |
-| レイヤー | vMix の入力設定にあるレイヤー機能です。番号が大きいほど手前に描かれます。 |
-| Web Browser 入力 | vMix が URL を読み込んで映像として扱う入力です。 |
-| Multiviewer | vmix-utility が配信する `/multiview` のページです。 |
-| Shortcut | vMix の機能を URL で呼び出す仕組みです。 |
 
 ## 入手
 
-[GitHub Releases](https://github.com/MikanseiLaboratory/vmix-utility/releases/latest) から入手できます。Windows は `.msi`、macOS は `.dmg`、Linux は `.AppImage` です。
+[GitHub Releases](https://github.com/MikanseiLaboratory/vmix-utility/releases/latest)から入手できます。

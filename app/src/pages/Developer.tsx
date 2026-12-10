@@ -42,7 +42,7 @@ const Developer = () => {
   const { resolvedTheme } = useTheme();
   const repositoryUrl = 'https://github.com/MikanseiLaboratory/vmix-utility';
   const developerGitHub = 'https://github.com/MikanseiLaboratory';
-  const mikanseiLaboratoryUrl = 'https://mikanseilaboratory.github.io/';
+  const mikanseiLaboratoryUrl = 'https://mikansei.dev/';
   const twitchSupportUrl = 'https://subs.twitch.tv/flowingspdg';
   const discordInviteUrl = 'https://discord.gg/YUbmg9Hq37';
   const wikiUrl = 'https://vmix-utility.mikansei.dev/';

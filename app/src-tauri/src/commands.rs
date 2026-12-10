@@ -738,19 +738,19 @@ pub async fn open_logs_directory(app_handle: AppHandle) -> Result<(), String> {
 
 /// Multiview layer presets shipped with the app.
 ///
-/// They are written to the user's presets directory on first use so they can be
-/// edited or extended locally. Existing files are never overwritten.
+/// vMix の Layers タブ → Import が読む `.vMixLayout` です。
+/// 初回利用時にユーザのプリセットフォルダへ書き出します。既存ファイルは上書きしません。
+/// 1入力のレイヤーは10枚までのため、13枚使う center-big は含めていません。
 const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
-    ("preview-program-8.json", include_str!("../presets/preview-program-8.json")),
-    ("quad-4.json", include_str!("../presets/quad-4.json")),
-    ("large-5.json", include_str!("../presets/large-5.json")),
-    ("split-2-1.json", include_str!("../presets/split-2-1.json")),
-    ("big-left-2-right.json", include_str!("../presets/big-left-2-right.json")),
-    ("big-top-2-bottom.json", include_str!("../presets/big-top-2-bottom.json")),
-    ("big-left-4-right.json", include_str!("../presets/big-left-4-right.json")),
-    ("center-big.json", include_str!("../presets/center-big.json")),
-    ("sidebar-6.json", include_str!("../presets/sidebar-6.json")),
-    ("pip-double.json", include_str!("../presets/pip-double.json")),
+    ("preview-program-8.vMixLayout", include_str!("../presets/preview-program-8.vMixLayout")),
+    ("quad-4.vMixLayout", include_str!("../presets/quad-4.vMixLayout")),
+    ("large-5.vMixLayout", include_str!("../presets/large-5.vMixLayout")),
+    ("split-2-1.vMixLayout", include_str!("../presets/split-2-1.vMixLayout")),
+    ("big-left-2-right.vMixLayout", include_str!("../presets/big-left-2-right.vMixLayout")),
+    ("big-top-2-bottom.vMixLayout", include_str!("../presets/big-top-2-bottom.vMixLayout")),
+    ("big-left-4-right.vMixLayout", include_str!("../presets/big-left-4-right.vMixLayout")),
+    ("sidebar-6.vMixLayout", include_str!("../presets/sidebar-6.vMixLayout")),
+    ("pip-double.vMixLayout", include_str!("../presets/pip-double.vMixLayout")),
 ];
 
 /// Create the presets directory and write any preset file that is missing.
@@ -797,6 +797,10 @@ mod multiview_preset_tests {
         ensure_multiview_presets(&dir).expect("seed presets");
         let written = std::fs::read_dir(&dir).expect("read dir").count();
         assert_eq!(written, MULTIVIEW_PRESETS.len());
+        for (name, body) in MULTIVIEW_PRESETS {
+            assert!(name.ends_with(".vMixLayout"), "{name}");
+            assert_eq!(body.matches("<MatrixPosition>").count(), 10, "{name}");
+        }
 
         let first = dir.join(MULTIVIEW_PRESETS[0].0);
         std::fs::write(&first, "{\"name\":\"edited\"}").expect("edit preset");

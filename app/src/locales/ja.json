@@ -194,7 +194,7 @@
     "noConnections": "接続がありません。接続ページで追加してください。",
     "openFailed": "URLを開けませんでした: {{error}}",
     "presetsTitle": "マルチビュープリセット",
-    "presetsDescription": "レイヤー構成のプリセットをJSONで保存しています。自分で追加したファイルもここに残ります。",
+    "presetsDescription": "vMix の Layers で Import できる .vMixLayout です。自分で追加したファイルもここに残ります。",
     "openPresetsFolder": "プリセットフォルダを開く",
     "openPresetsFailed": "フォルダを開けませんでした: {{error}}"
   },
