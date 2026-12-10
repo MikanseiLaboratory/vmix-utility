@@ -1,7 +1,6 @@
 ---
 title: Shortcut Generator
 description: vMixのShortcut URLを組み立てて確認する画面です。
-draft: true
 sidebar:
   order: 3
 ---

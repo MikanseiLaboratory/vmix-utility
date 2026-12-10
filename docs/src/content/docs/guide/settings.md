@@ -1,7 +1,6 @@
 ---
 title: 設定
 description: アプリの表示やログ、HTTPサーバーに関する設定を行う画面です。
-draft: true
 sidebar:
   order: 9
 ---

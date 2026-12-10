@@ -1,7 +1,6 @@
 ---
 title: 接続
 description: 接続先のvMixを登録し、状態を確認する画面です。
-draft: true
 sidebar:
   order: 2
 ---

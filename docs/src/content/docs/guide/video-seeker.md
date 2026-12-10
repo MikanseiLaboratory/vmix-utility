@@ -1,7 +1,6 @@
 ---
 title: Video Seeker
 description: 動画入力の再生位置やMark In / Outを操作する画面です。
-draft: true
 sidebar:
   order: 7
 ---

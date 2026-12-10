@@ -1,7 +1,6 @@
 ---
 title: List管理
 description: 接続先vMixのList Inputを確認する画面です。
-draft: true
 sidebar:
   order: 6
 ---

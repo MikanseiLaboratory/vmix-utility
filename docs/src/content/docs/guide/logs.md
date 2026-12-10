@@ -1,7 +1,6 @@
 ---
 title: ログ
 description: アプリケーションログとHTTPサーバーログを確認する画面です。
-draft: true
 sidebar:
   order: 8
 ---

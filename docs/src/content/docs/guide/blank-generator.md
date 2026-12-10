@@ -1,7 +1,6 @@
 ---
 title: Blank作成
 description: Blank入力を指定した個数まとめて作成する画面です。
-draft: true
 sidebar:
   order: 4
 ---

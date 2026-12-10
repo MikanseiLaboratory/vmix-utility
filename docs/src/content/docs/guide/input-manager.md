@@ -1,7 +1,6 @@
 ---
 title: Input管理
 description: vMixの入力を一覧で確認し、名前変更や削除を行う画面です。
-draft: true
 sidebar:
   order: 5
 ---

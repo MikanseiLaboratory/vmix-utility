@@ -1,7 +1,6 @@
 ---
 title: アプリについて
 description: リポジトリや開発元、支援先へのリンクを確認する画面です。
-draft: true
 sidebar:
   order: 10
 ---
