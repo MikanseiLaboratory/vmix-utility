@@ -736,6 +736,80 @@ pub async fn open_logs_directory(app_handle: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Multiview layer presets shipped with the app.
+///
+/// They are written to the user's presets directory on first use so they can be
+/// edited or extended locally. Existing files are never overwritten.
+const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
+    ("preview-program-8.json", include_str!("../presets/preview-program-8.json")),
+    ("quad-4.json", include_str!("../presets/quad-4.json")),
+    ("large-5.json", include_str!("../presets/large-5.json")),
+    ("split-2-1.json", include_str!("../presets/split-2-1.json")),
+    ("big-left-2-right.json", include_str!("../presets/big-left-2-right.json")),
+    ("big-top-2-bottom.json", include_str!("../presets/big-top-2-bottom.json")),
+    ("big-left-4-right.json", include_str!("../presets/big-left-4-right.json")),
+    ("center-big.json", include_str!("../presets/center-big.json")),
+    ("sidebar-6.json", include_str!("../presets/sidebar-6.json")),
+    ("pip-double.json", include_str!("../presets/pip-double.json")),
+];
+
+/// Create the presets directory and write any preset file that is missing.
+fn ensure_multiview_presets(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+
+    for (name, body) in MULTIVIEW_PRESETS {
+        let path = dir.join(name);
+        if !path.exists() {
+            std::fs::write(&path, body).map_err(|e| format!("{}: {}", path.display(), e))?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Open the multiview presets directory, writing the shipped presets if needed.
+#[tauri::command]
+pub async fn open_multiview_presets_directory(app_handle: AppHandle) -> Result<String, String> {
+    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let presets_dir = app_data_dir.join("multiview-presets");
+
+    ensure_multiview_presets(&presets_dir)?;
+
+    tauri_plugin_opener::open_path(&presets_dir, None::<&str>).map_err(|e| e.to_string())?;
+
+    println!("Opened multiview presets directory: {:?}", presets_dir);
+
+    Ok(presets_dir.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod multiview_preset_tests {
+    use super::*;
+
+    #[test]
+    fn seeds_missing_presets_without_overwriting() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-tmp")
+            .join("multiview-presets");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        ensure_multiview_presets(&dir).expect("seed presets");
+        let written = std::fs::read_dir(&dir).expect("read dir").count();
+        assert_eq!(written, MULTIVIEW_PRESETS.len());
+
+        let first = dir.join(MULTIVIEW_PRESETS[0].0);
+        std::fs::write(&first, "{\"name\":\"edited\"}").expect("edit preset");
+        ensure_multiview_presets(&dir).expect("reseed presets");
+        assert_eq!(
+            std::fs::read_to_string(&first).expect("read preset"),
+            "{\"name\":\"edited\"}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 // Command to open List Manager in a popup window
 #[tauri::command]
 pub async fn open_list_manager_window(app_handle: AppHandle) -> Result<(), String> {

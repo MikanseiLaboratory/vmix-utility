@@ -228,6 +228,7 @@ pub fn run() {
             get_app_info,
             get_update_info,
             open_logs_directory,
+            open_multiview_presets_directory,
             check_for_updates,
             install_update,
             get_network_interfaces_command,

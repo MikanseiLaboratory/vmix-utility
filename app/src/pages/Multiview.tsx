@@ -40,6 +40,7 @@ const Multiview = () => {
   const [bindIp, setBindIp] = useState(ALL_NICS);
   const [multiviewHost, setMultiviewHost] = useState('');
   const [multiviewInput, setMultiviewInput] = useState('');
+  const [presetsPath, setPresetsPath] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +109,15 @@ const Multiview = () => {
       await openUrl(url);
     } catch (error) {
       showToast(t('multiview.openFailed', { error: String(error) }), 'error');
+    }
+  };
+
+  const handleOpenPresets = async () => {
+    try {
+      const path = await settingsService.openMultiviewPresetsDirectory();
+      setPresetsPath(path);
+    } catch (error) {
+      showToast(t('multiview.openPresetsFailed', { error: String(error) }), 'error');
     }
   };
 
@@ -187,6 +197,25 @@ const Multiview = () => {
             </Box>
           </Box>
         )}
+      </Paper>
+
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>
+          {t('multiview.presetsTitle')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('multiview.presetsDescription')}
+        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
+          <Button size="small" variant="outlined" onClick={() => { void handleOpenPresets(); }}>
+            {t('multiview.openPresetsFolder')}
+          </Button>
+          {presetsPath ? (
+            <Typography variant="caption" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
+              {presetsPath}
+            </Typography>
+          ) : null}
+        </Box>
       </Paper>
 
       <ToastSnackbar toast={toast} onClose={hideToast} />

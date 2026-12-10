@@ -192,7 +192,11 @@
     "copy": "Copy",
     "needsServer": "Turn on the HTTP server in Settings first",
     "noConnections": "No connections. Add one on Connections.",
-    "openFailed": "Could not open the URL: {{error}}"
+    "openFailed": "Could not open the URL: {{error}}",
+    "presetsTitle": "Multiview presets",
+    "presetsDescription": "Layer layouts are stored here as JSON. Files you add are kept too.",
+    "openPresetsFolder": "Open presets folder",
+    "openPresetsFailed": "Could not open the presets folder: {{error}}"
   },
   "blank": {
     "title": "Generate Blank Inputs",

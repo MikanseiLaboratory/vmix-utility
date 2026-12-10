@@ -192,7 +192,11 @@
     "copy": "コピー",
     "needsServer": "HTTPサーバーを設定で有効にしてください",
     "noConnections": "接続がありません。接続ページで追加してください。",
-    "openFailed": "URLを開けませんでした: {{error}}"
+    "openFailed": "URLを開けませんでした: {{error}}",
+    "presetsTitle": "マルチビュープリセット",
+    "presetsDescription": "レイヤー構成のプリセットをJSONで保存しています。自分で追加したファイルもここに残ります。",
+    "openPresetsFolder": "プリセットフォルダを開く",
+    "openPresetsFailed": "フォルダを開けませんでした: {{error}}"
   },
   "blank": {
     "title": "Blank作成",
