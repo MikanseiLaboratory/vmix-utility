@@ -743,6 +743,7 @@ pub async fn open_logs_directory(app_handle: AppHandle) -> Result<(), String> {
 /// 1入力のレイヤーは10枚までのため、13枚使う center-big は含めていません。
 const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
     ("preview-program-8.vMixLayout", include_str!("../presets/preview-program-8.vMixLayout")),
+    ("quad-4.vMixLayout", include_str!("../presets/quad-4.vMixLayout")),
     ("large-5.vMixLayout", include_str!("../presets/large-5.vMixLayout")),
     ("split-2-1.vMixLayout", include_str!("../presets/split-2-1.vMixLayout")),
     ("big-left-2-right.vMixLayout", include_str!("../presets/big-left-2-right.vMixLayout")),
