@@ -24,6 +24,10 @@ export default defineConfig({
 			},
 			sidebar: [
 				{ label: 'はじめに', link: '/' },
+				{
+					label: 'アプリの画面',
+					items: [{ autogenerate: { directory: 'guide' } }],
+				},
 				{ label: 'Multiviewer', slug: 'multiviewer' },
 				{ label: 'マルチビュープリセット', slug: 'presets' },
 				{ label: 'Stream Deck から操作する', slug: 'streamdeck' },
