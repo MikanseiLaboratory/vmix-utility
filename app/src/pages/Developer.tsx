@@ -18,6 +18,7 @@ import CodeIcon from '@mui/icons-material/Code';
 import DescriptionIcon from '@mui/icons-material/Description';
 import FavoriteOutlinedIcon from '@mui/icons-material/FavoriteOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PublicIcon from '@mui/icons-material/Public';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useTranslation, Trans } from 'react-i18next';
@@ -41,9 +42,10 @@ const Developer = () => {
   const { resolvedTheme } = useTheme();
   const repositoryUrl = 'https://github.com/MikanseiLaboratory/vmix-utility';
   const developerGitHub = 'https://github.com/MikanseiLaboratory';
-  const mikanseiLaboratoryUrl = 'https://mikanseilaboratory.github.io/';
+  const mikanseiLaboratoryUrl = 'https://mikansei.dev/';
   const twitchSupportUrl = 'https://subs.twitch.tv/flowingspdg';
   const discordInviteUrl = 'https://discord.gg/YUbmg9Hq37';
+  const wikiUrl = 'https://vmix-utility.mikansei.dev/';
 
   const openInBrowser = (url: string) => {
     openUrl(url);
@@ -186,6 +188,27 @@ const Developer = () => {
               </Box>
             </CardContent>
           </Card>
+        </Grid2>
+
+        <Grid2 size={12}>
+          <Paper sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+              <MenuBookIcon sx={{ mr: 1 }} />
+              <Typography variant="h6" component="h2">
+                {t('developer.wikiTitle')}
+              </Typography>
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {t('developer.wikiBody')}
+            </Typography>
+            <Button
+              variant="outlined"
+              startIcon={<MenuBookIcon />}
+              onClick={() => openInBrowser(wikiUrl)}
+            >
+              {t('developer.openWiki')}
+            </Button>
+          </Paper>
         </Grid2>
 
         <Grid2 size={12}>

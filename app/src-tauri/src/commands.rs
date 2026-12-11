@@ -736,6 +736,88 @@ pub async fn open_logs_directory(app_handle: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Multiview layer presets shipped with the app.
+///
+/// vMix の Layers タブ → Import が読む `.vMixLayout` です。
+/// 初回利用時にユーザのプリセットフォルダへ書き出します。既存ファイルは上書きしません。
+/// 1入力のレイヤーは10枚までのため、13枚使う center-big は含めていません。
+const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
+    ("preview-program-8.vMixLayout", include_str!("../presets/preview-program-8.vMixLayout")),
+    ("quad-4.vMixLayout", include_str!("../presets/quad-4.vMixLayout")),
+    ("large-5.vMixLayout", include_str!("../presets/large-5.vMixLayout")),
+    ("big-left-2-right.vMixLayout", include_str!("../presets/big-left-2-right.vMixLayout")),
+    ("big-top-2-bottom.vMixLayout", include_str!("../presets/big-top-2-bottom.vMixLayout")),
+    ("sidebar-4.vMixLayout", include_str!("../presets/sidebar-4.vMixLayout")),
+    ("ring-7.vMixLayout", include_str!("../presets/ring-7.vMixLayout")),
+    ("diagonal-2-8.vMixLayout", include_str!("../presets/diagonal-2-8.vMixLayout")),
+    ("pip-double.vMixLayout", include_str!("../presets/pip-double.vMixLayout")),
+];
+
+/// Create the presets directory and write any preset file that is missing.
+pub(crate) fn ensure_multiview_presets(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+
+    for (name, body) in MULTIVIEW_PRESETS {
+        let path = dir.join(name);
+        if !path.exists() {
+            std::fs::write(&path, body).map_err(|e| format!("{}: {}", path.display(), e))?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Open the multiview presets directory.
+///
+/// The NSIS installer drops the shipped presets into this directory and the app
+/// also seeds them on startup, so this command only has to make sure the
+/// directory exists before opening it.
+#[tauri::command]
+pub async fn open_multiview_presets_directory(app_handle: AppHandle) -> Result<String, String> {
+    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let presets_dir = app_data_dir.join("multiview-presets");
+
+    std::fs::create_dir_all(&presets_dir).map_err(|e| format!("{}: {}", presets_dir.display(), e))?;
+
+    tauri_plugin_opener::open_path(&presets_dir, None::<&str>).map_err(|e| e.to_string())?;
+
+    println!("Opened multiview presets directory: {:?}", presets_dir);
+
+    Ok(presets_dir.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod multiview_preset_tests {
+    use super::*;
+
+    #[test]
+    fn seeds_missing_presets_without_overwriting() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-tmp")
+            .join("multiview-presets");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        ensure_multiview_presets(&dir).expect("seed presets");
+        let written = std::fs::read_dir(&dir).expect("read dir").count();
+        assert_eq!(written, MULTIVIEW_PRESETS.len());
+        for (name, body) in MULTIVIEW_PRESETS {
+            assert!(name.ends_with(".vMixLayout"), "{name}");
+            assert_eq!(body.matches("<MatrixPosition>").count(), 10, "{name}");
+        }
+
+        let first = dir.join(MULTIVIEW_PRESETS[0].0);
+        std::fs::write(&first, "{\"name\":\"edited\"}").expect("edit preset");
+        ensure_multiview_presets(&dir).expect("reseed presets");
+        assert_eq!(
+            std::fs::read_to_string(&first).expect("read preset"),
+            "{\"name\":\"edited\"}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 // Command to open List Manager in a popup window
 #[tauri::command]
 pub async fn open_list_manager_window(app_handle: AppHandle) -> Result<(), String> {

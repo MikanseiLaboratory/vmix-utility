@@ -41,7 +41,7 @@ GitHub [Releases](https://github.com/MikanseiLaboratory/vmix-utility/releases)�
 
 ### Maintainer / 保守・運営
 
-[未完成成果物研究所](https://mikanseilaboratory.github.io/) が開発しています。
+[未完成成果物研究所](https://mikansei.dev/) が開発しています。
 
 ### 寄付・ご支援について
 

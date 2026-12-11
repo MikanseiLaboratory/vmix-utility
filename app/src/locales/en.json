@@ -192,7 +192,11 @@
     "copy": "Copy",
     "needsServer": "Turn on the HTTP server in Settings first",
     "noConnections": "No connections. Add one on Connections.",
-    "openFailed": "Could not open the URL: {{error}}"
+    "openFailed": "Could not open the URL: {{error}}",
+    "presetsTitle": "Multiview presets",
+    "presetsDescription": "These are .vMixLayout files. Import them from vMix Layers. Files you add are kept too.",
+    "openPresetsFolder": "Open presets folder",
+    "openPresetsFailed": "Could not open the presets folder: {{error}}"
   },
   "blank": {
     "title": "Generate Blank Inputs",
@@ -283,6 +287,9 @@
     "orgBody": "A technical community researching tools and hardware for broadcast production. We pursue essential problem-solving starting from work that is one step short of finished.",
     "officialSite": "MikanseiLaboratory (official site)",
     "visitOrgGithub": "Visit GitHub Organization",
+    "wikiTitle": "Guides (Wiki)",
+    "wikiBody": "Setup steps and per-screen guides live in the wiki.",
+    "openWiki": "Open the wiki",
     "supportTitle": "Support the Project",
     "supportBody": "If you find this project helpful, consider supporting its development via Twitch subscriptions.",
     "supportTip": "<strong>💡 Did you know?</strong> If you have Amazon Prime, you can subscribe for free each month via Prime Gaming! Twitch subscriptions don't auto-renew, so you can choose to support the project every month.",
