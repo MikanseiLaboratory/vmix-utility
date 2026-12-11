@@ -24,8 +24,8 @@
       <Y>0</Y>
       <Z>0</Z>
     </Rotate>
-    <PanX>0.0</PanX>
-    <PanY>0.0</PanY>
+    <PanX>0</PanX>
+    <PanY>0</PanY>
     <SourceRotation>R0</SourceRotation>
   </MatrixPosition>
   <MatrixPosition>
@@ -37,9 +37,9 @@
       <ColourHTML>White</ColourHTML>
     </Border>
     <Mirror>false</Mirror>
-    <ZoomX>0.24</ZoomX>
+    <ZoomX>0.25</ZoomX>
     <DesignerLocked>false</DesignerLocked>
-    <ZoomY>0.27</ZoomY>
+    <ZoomY>0.25</ZoomY>
     <PostZoomX>1</PostZoomX>
     <PostZoomY>1</PostZoomY>
     <RotateOrigin>
@@ -52,8 +52,8 @@
       <Y>0</Y>
       <Z>0</Z>
     </Rotate>
-    <PanX>0.68</PanX>
-    <PanY>0.61</PanY>
+    <PanX>0.75</PanX>
+    <PanY>-0.25</PanY>
     <SourceRotation>R0</SourceRotation>
   </MatrixPosition>
   <MatrixPosition>
@@ -65,9 +65,9 @@
       <ColourHTML>White</ColourHTML>
     </Border>
     <Mirror>false</Mirror>
-    <ZoomX>0.24</ZoomX>
+    <ZoomX>0.25</ZoomX>
     <DesignerLocked>false</DesignerLocked>
-    <ZoomY>0.27</ZoomY>
+    <ZoomY>0.25</ZoomY>
     <PostZoomX>1</PostZoomX>
     <PostZoomY>1</PostZoomY>
     <RotateOrigin>
@@ -80,8 +80,8 @@
       <Y>0</Y>
       <Z>0</Z>
     </Rotate>
-    <PanX>0.68</PanX>
-    <PanY>0.01</PanY>
+    <PanX>0.75</PanX>
+    <PanY>-0.75</PanY>
     <SourceRotation>R0</SourceRotation>
   </MatrixPosition>
   <MatrixPosition>

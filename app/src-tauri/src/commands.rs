@@ -745,11 +745,11 @@ const MULTIVIEW_PRESETS: &[(&str, &str)] = &[
     ("preview-program-8.vMixLayout", include_str!("../presets/preview-program-8.vMixLayout")),
     ("quad-4.vMixLayout", include_str!("../presets/quad-4.vMixLayout")),
     ("large-5.vMixLayout", include_str!("../presets/large-5.vMixLayout")),
-    ("split-2-1.vMixLayout", include_str!("../presets/split-2-1.vMixLayout")),
     ("big-left-2-right.vMixLayout", include_str!("../presets/big-left-2-right.vMixLayout")),
     ("big-top-2-bottom.vMixLayout", include_str!("../presets/big-top-2-bottom.vMixLayout")),
-    ("big-left-4-right.vMixLayout", include_str!("../presets/big-left-4-right.vMixLayout")),
-    ("sidebar-6.vMixLayout", include_str!("../presets/sidebar-6.vMixLayout")),
+    ("sidebar-4.vMixLayout", include_str!("../presets/sidebar-4.vMixLayout")),
+    ("ring-7.vMixLayout", include_str!("../presets/ring-7.vMixLayout")),
+    ("diagonal-2-8.vMixLayout", include_str!("../presets/diagonal-2-8.vMixLayout")),
     ("pip-double.vMixLayout", include_str!("../presets/pip-double.vMixLayout")),
 ];
 
