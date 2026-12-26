@@ -321,6 +321,7 @@
     "noConnectionsTitle": "No vMix Connections Available",
     "noConnectionsBody": "Please connect to a vMix instance from the Connections page to generate shortcuts.",
     "functionConfig": "Function Configuration",
+    "shortcutReference": "Shortcut Reference",
     "functionName": "Function Name",
     "applyQueries": "Apply queries",
     "queryParams": "Query Parameters",

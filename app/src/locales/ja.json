@@ -321,6 +321,7 @@
     "noConnectionsTitle": "vMixの接続がありません",
     "noConnectionsBody": "「接続」からvMixに接続してからShortcutを作成してください。",
     "functionConfig": "Functionの設定",
+    "shortcutReference": "Shortcut Reference",
     "functionName": "Function名",
     "applyQueries": "クエリを適用",
     "queryParams": "クエリパラメータ",

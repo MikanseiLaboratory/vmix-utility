@@ -39,6 +39,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import OpenInBrowserIcon from '@mui/icons-material/OpenInBrowser';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import shortcuts from '../assets/shortcuts.json';
@@ -93,6 +94,7 @@ const VirtualizedInputList = FixedSizeList as unknown as ComponentType<
 
 const FUNCTION_NAME_COMMIT_MS = 400;
 const MAX_SHORTCUT_SUGGESTIONS = 50;
+const SHORTCUT_REFERENCE_URL = 'https://www.vmix.com/help30/ShortcutFunctionReference.html';
 /** Extra scrollable space after the last row so the toast does not cover TRY/Copy. */
 const LIST_BOTTOM_PADDING_PX = 48;
 
@@ -980,14 +982,26 @@ const ShortcutGenerator = () => {
               <Typography variant={spacing.headerVariant} sx={{ fontSize: spacing.fontSize === '0.7rem' ? '0.9rem' : '1.1rem' }}>
                 {t('shortcut.functionConfig')}
               </Typography>
-              <IconButton
-                size={spacing.iconSize}
-                onClick={() => {
-                  startTransition(() => setFunctionConfigExpanded(prev => !prev));
-                }}
-              >
-                {functionConfigExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              </IconButton>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: spacing.spacing }}>
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={<OpenInNewIcon />}
+                  onClick={() => {
+                    void openUrl(SHORTCUT_REFERENCE_URL);
+                  }}
+                >
+                  {t('shortcut.shortcutReference')}
+                </Button>
+                <IconButton
+                  size={spacing.iconSize}
+                  onClick={() => {
+                    startTransition(() => setFunctionConfigExpanded(prev => !prev));
+                  }}
+                >
+                  {functionConfigExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                </IconButton>
+              </Box>
             </Box>
             
             <Collapse in={functionConfigExpanded}>
