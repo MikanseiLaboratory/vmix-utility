@@ -301,7 +301,7 @@ const Developer = () => {
                       onClick={() => openInBrowser('https://x.com/glerwn44')}
                       sx={{ textDecoration: 'underline', cursor: 'pointer' }}
                     >
-                      Guleruun
+                      Glerwn
                     </Link>
                   }
                   secondary={t('developer.thanksGulerSecondary')}
