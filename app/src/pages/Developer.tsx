@@ -298,7 +298,7 @@ const Developer = () => {
                   primary={
                     <Link
                       component="button"
-                      onClick={() => openInBrowser('https://x.com/guleruun')}
+                      onClick={() => openInBrowser('https://x.com/glerwn44')}
                       sx={{ textDecoration: 'underline', cursor: 'pointer' }}
                     >
                       Guleruun
